@@ -1,34 +1,53 @@
-# Antigravity Cage
+<div align="center">
 
-这个版本直接修改了 Claude-Cage 原工作台。macOS 窗口、项目侧栏、终端、浏览器、设置、代理和桌面查看器沿用 Cage。原来的 Claude Desktop 和 Claude 账号管理入口已接入 Google Antigravity。
+<h1>Antigravity Cage</h1>
 
-## 在本机打开
+<p><strong>笼门还锁着，Gemini 娘的纸飞机已经飞出来了。</strong></p>
 
-从 GitHub 克隆项目后，先按下方的「构建」步骤生成 macOS 应用。
+<img src="assets/gemini-cage.webp" width="360" alt="蓝紫色头发的 Gemini 娘坐在上锁的天文台鸟笼里，把一架画着星星的纸飞机放出栏杆。" />
 
-1. 双击本目录的 **Antigravity Cage.app**。首次使用时，按 Cage 原有向导设置本地工作台密码、初始化 Debian 环境并选择网络。
-2. 从侧栏打开 **Antigravity Desktop**，选择「下载并安装」。客户端从 Google 官方发布地址获取，安装前校验 SHA-256。
-3. 在桌面欢迎页点击 **Continue with Google**。在这个桌面的 Firefox 中完成 Google 登录，按提示返回 Antigravity。
+<p>
+  <img src="https://img.shields.io/badge/macOS_14%2B-Apple_Silicon-405892" alt="macOS 14 及以上，Apple Silicon 已验证" />
+  <img src="https://img.shields.io/badge/guest-Debian_13-48568b" alt="Debian 13 客机" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT 许可证" /></a>
+</p>
 
-要使用另一个账号，打开侧栏的 **Antigravity 账号管理**，点击「添加账号」。可填写备注、打开桌面、改名、关闭或删除实例。默认桌面和编号桌面沿用 Cage 的查看器，支持从侧栏切换及并排打开。已导入代理节点时，可为关闭的编号桌面选择账号出口。
+</div>
 
-Cage 工作台密码用于解锁本地资料。Google 身份与授权由虚拟机中的官方应用管理，账号列表展示本机备注和桌面运行状态。
+Antigravity Cage 把 **Google Antigravity Desktop** 装进你 Mac 上的一台 Debian 虚拟机。它沿用 Claude Cage 的工作台，把桌面客户端和账号管理换成了 Antigravity。你可以在同一个窗口打开编辑器、终端和浏览器，也可以把工作账号和个人账号的桌面并排放在一起。[原版 Claude Cage](https://github.com/Lee-xeo/Claude-Cage)
 
-## 隔离范围
+## 笼子里有什么
 
-同一个 Cage Debian 虚拟机承载多个桌面实例。每个实例使用独立的应用资料、浏览器配置、显示会话和密钥环。同一实例重开后继续使用原登录。项目共享范围由 Cage 的项目设置控制。编号实例属于同一客机用户；需要不同操作系统安全边界的任务应使用不同虚拟机。
+- **各自登录的桌面。** 在「Antigravity 账号管理」里建两个桌面，分别备注为「工作」和「个人」。在哪个桌面里点 **Continue with Google**，Google 登录页就在哪个桌面的 Firefox 里打开。每个桌面各自保存应用资料、浏览器配置和密钥环，下次打开可以接着用。
+- **自己挑选的项目。** 想让 Antigravity 改哪个仓库，就在 Cage 里打开对应的项目文件夹。桌面和终端可以处理共享文件，修改会写回 Mac 上的原文件。
+- **按桌面选择的网络出口。** 默认跟随 Cage 环境的网络设置。如果已经导入代理节点，可以先关闭一个编号桌面，为它选好出口，再重新打开。
 
-macOS 版本使用单独的应用标识和 `~/.antigravity-cage/config.json`。已有 Claude Cage 的应用、配置和登录资料仍在原位置。当前应用包已在 Apple Silicon 上构建，要求 macOS 14 或更新版本。
+## 从源码开始
 
-## 构建
-
-从本目录运行原项目的打包脚本。需要 Xcode Command Line Tools、Go、Node.js 和 uv。
+当前已在 **Apple Silicon Mac** 上构建和验证，应用要求 **macOS 14 或更高版本**。构建需要 Xcode Command Line Tools、Go、Node.js 和 uv。工具链版本与常见构建问题见[构建说明](.github/CONTRIBUTING.md#工作台构建)。
 
 ```sh
+git clone https://github.com/EdenShadow/Antigravity-Cage.git
+cd Antigravity-Cage
 CAGE_BUILD_OUTPUT="$PWD/Antigravity Cage.app" bash scripts/build-app.sh
+open "./Antigravity Cage.app"
 ```
 
-桌面适配位于 `internal/cage/`，账号实例沿用 `internal/workbench/desktop_registry.go` 和 `internal/workbench/linux-account-desktop.sh`。界面修改位于 `ui/src/`。Google Antigravity 及图标归 Google 所有，其他组件的授权见 LICENSE、NOTICE 和 THIRD_PARTY_LICENSES。[Google 登录说明](https://antigravity.google/docs/install) · [Google 官方桌面版本](https://antigravity.google/releases?tab=hub&version=2.36.0)
+1. **启动 Cage 环境。** 首次打开时设置本地工作台密码，按向导选择存储位置、配置网络并启动 Debian 环境。这个密码用来解锁本机资料。
+2. **安装 Antigravity。** 从侧栏打开 **Antigravity Desktop**，点「下载并安装」。Cage 从 Google 官方发布地址取得客户端，校验 SHA-256 后安装到客机。
+3. **登录第一个 Google 账号。** 在桌面欢迎页点 **Continue with Google**，在弹出的 Firefox 中完成授权，再返回 Antigravity。要加第二个账号，打开侧栏的 **Antigravity 账号管理 → 添加账号**。[Google 登录说明](https://antigravity.google/docs/install)
+
+## 隔离到哪一层
+
+工作台窗口运行在 Mac 上，Antigravity 和登录用的 Firefox 运行在 Debian 虚拟机里。工作台里的多个账号各有独立的登录资料和显示会话，但共用一个 Debian 客机用户和文件系统。如果两个项目需要操作系统级隔离，应放进不同的虚拟机。已经共享给客机的文件夹可以被修改和删除。
+
+Antigravity Cage 使用自己的 macOS 应用标识，配置保存在 `~/.antigravity-cage/config.json`，可以与原版 Claude Cage 并用。
+
+## 项目来源
+
+这是基于 Claude Cage 的社区项目。工作台、虚拟机和桌面查看器来自上游，本仓库适配了 Google 登录、多账号桌面和隔离版图标。桌面安装脚本在 `internal/cage/`，账号实例管理在 `internal/workbench/`，界面在 `ui/src/`。[Claude Cage 源码](https://github.com/Lee-xeo/Claude-Cage)
+
+Google Antigravity 和 Gemini 为 Google 的产品与品牌。首页的「Gemini 娘」是本项目创作的角色插画。代码及第三方组件的许可见 [LICENSE](LICENSE)、[NOTICE](NOTICE) 和 [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES)。
 
 ## Cage 原工作台的多语言说明
 
