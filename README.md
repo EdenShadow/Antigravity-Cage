@@ -22,7 +22,13 @@ Antigravity Cage 把 **Google Antigravity Desktop** 装进你 Mac 上的一台 D
 - **自己挑选的项目。** 想让 Antigravity 改哪个仓库，就在 Cage 里打开对应的项目文件夹。桌面和终端可以处理共享文件，修改会写回 Mac 上的原文件。
 - **按桌面选择的网络出口。** 默认跟随 Cage 环境的网络设置。如果已经导入代理节点，可以先关闭一个编号桌面，为它选好出口，再重新打开。
 
-## 从源码开始
+## 下载 macOS 应用
+
+[下载 Apple Silicon 安装包（DMG）](https://github.com/EdenShadow/Antigravity-Cage/releases/download/v0.2.3/Antigravity-Cage-0.2.3-macOS-arm64.dmg) · [版本说明与 SHA-256 校验值](https://github.com/EdenShadow/Antigravity-Cage/releases/tag/v0.2.3)
+
+需要 macOS 14 或更高版本。打开 DMG，把 **Antigravity Cage** 拖入「应用程序」。此构建使用本地临时签名，未经 Apple 公证。
+
+## 从源码构建
 
 当前已在 **Apple Silicon Mac** 上构建和验证，应用要求 **macOS 14 或更高版本**。构建需要 Xcode Command Line Tools、Go、Node.js 和 uv。工具链版本与常见构建问题见[构建说明](.github/CONTRIBUTING.md#工作台构建)。
 
@@ -32,6 +38,8 @@ cd Antigravity-Cage
 CAGE_BUILD_OUTPUT="$PWD/Antigravity Cage.app" bash scripts/build-app.sh
 open "./Antigravity Cage.app"
 ```
+
+## 第一次打开
 
 1. **启动 Cage 环境。** 首次打开时设置本地工作台密码，按向导选择存储位置、配置网络并启动 Debian 环境。这个密码用来解锁本机资料。
 2. **安装 Antigravity。** 从侧栏打开 **Antigravity Desktop**，点「下载并安装」。Cage 从 Google 官方发布地址取得客户端，校验 SHA-256 后安装到客机。
