@@ -8,14 +8,14 @@ import (
 
 func TestParseDesktopCLIProbe(t *testing.T) {
 	output := "installed\t1\n" +
-		"default\tSigned in as mcallhiedi@gmail.com (Google OAuth).\n" +
+		"default\tSigned in as default-account@example.test (Google OAuth).\n" +
 		"abc123\t\n" +
 		"def456\tSigned in as other@example.com (Google OAuth).\n"
 	installed, states := parseDesktopCLIProbe([]byte(output))
 	if !installed {
 		t.Fatal("installed flag lost")
 	}
-	if got := states["default"]; !got.SignedIn || got.Email != "mcallhiedi@gmail.com" || !got.Available {
+	if got := states["default"]; !got.SignedIn || got.Email != "default-account@example.test" || !got.Available {
 		t.Fatalf("default: %+v", got)
 	}
 	if got := states["abc123"]; got.SignedIn || got.Email != "" || !got.Available {
@@ -38,7 +38,7 @@ func TestParseDesktopCLIProbeWithoutCLI(t *testing.T) {
 
 func TestSignedInEmail(t *testing.T) {
 	for _, tc := range []struct{ line, want string }{
-		{"Signed in as mcallhiedi@gmail.com (Google OAuth).", "mcallhiedi@gmail.com"},
+		{"Signed in as default-account@example.test (Google OAuth).", "default-account@example.test"},
 		{"Signed in as a@b.c", "a@b.c"},
 		{"Error: not signed in; run 'agy login' to sign in", ""},
 		{"Signed in as nobody", ""},
