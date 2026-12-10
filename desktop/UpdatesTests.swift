@@ -116,7 +116,7 @@ enum UpdatesTests {
                 if let saved { setenv("ANTIGRAVITY_CAGE_CONFIG", saved, 1) } else { unsetenv("ANTIGRAVITY_CAGE_CONFIG") }
             }
             setenv("ANTIGRAVITY_CAGE_CONFIG", "", 1)
-            try expect(CageProfile.configURL() == FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude-cage/config.json"), "empty profile agrees with backend default")
+            try expect(CageProfile.configURL() == FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".antigravity-cage/config.json"), "empty profile agrees with backend default")
             try expect(FileManager.default.changeCurrentDirectoryPath(root.path), "enter isolated launch directory")
             let launchDirectory = FileManager.default.currentDirectoryPath
             setenv("ANTIGRAVITY_CAGE_CONFIG", "selected profile/config.json", 1)
