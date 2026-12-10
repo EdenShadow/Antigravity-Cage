@@ -549,3 +549,50 @@ func TestTerminalInputBurstWaitsForWriterInOrder(t *testing.T) {
 		t.Fatalf("cancelled request returned %v", err)
 	}
 }
+
+func TestAgyTerminalScriptScopesTheAccountHome(t *testing.T) {
+	script := managedAgyTerminalScript("/home/cage/project", "agy", "0a1b2c3d4e5f60718293a4b5", false)
+	for _, want := range []string{
+		`.local/share/desktop-profiles/0a1b2c3d4e5f60718293a4b5/home`,
+		`mkdir -p "$h"`,
+		`HOME="$h"`,
+		`PATH="$HOME/.local/bin:$PATH"`,
+		`CAGE_TERMINAL_COMMAND=agy`,
+		`cd /home/cage/project`,
+	} {
+		if !strings.Contains(script, want) {
+			t.Fatalf("script missing %q: %s", want, script)
+		}
+	}
+}
+
+func TestAgyTerminalScriptKeepsTheEnvironmentHomeForDefault(t *testing.T) {
+	script := managedAgyTerminalScript("/home/cage/project", "agy", "default", false)
+	if strings.Contains(script, "HOME=") {
+		t.Fatalf("default account must keep the environment home: %s", script)
+	}
+	if !strings.Contains(script, "CAGE_TERMINAL_COMMAND=agy") {
+		t.Fatalf("command lost: %s", script)
+	}
+}
+
+func TestAgyTerminalScriptQuotesTheWorkspace(t *testing.T) {
+	script := managedAgyTerminalScript("/home/cage/a b; rm -rf /", "agy", "default", false)
+	if strings.Contains(script, "cd /home/cage/a b") {
+		t.Fatalf("workspace not quoted: %s", script)
+	}
+}
+
+func TestAgyLoginTerminalUsesTheAccountHome(t *testing.T) {
+	script := managedAgyTerminalScript("/home/cage/project", "agy", "0a1b2c3d4e5f60718293a4b5", true)
+	if !strings.Contains(script, `HOME="$h"`) || !strings.Contains(script, "agy login --no-browser") {
+		t.Fatalf("login not scoped to the account home: %s", script)
+	}
+	if !strings.Contains(script, `mkdir -p "$h"`) {
+		t.Fatalf("profile home not created: %s", script)
+	}
+	defaultScript := managedAgyTerminalScript("/home/cage/project", "agy", "default", true)
+	if strings.Contains(defaultScript, "HOME=") || !strings.Contains(defaultScript, "agy login --no-browser") {
+		t.Fatalf("default login must keep the environment home: %s", defaultScript)
+	}
+}

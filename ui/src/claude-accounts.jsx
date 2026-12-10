@@ -41,7 +41,7 @@ export function useClaudeAccounts() {
     scheduling: registry?.scheduling || {mode:"balanced",switch_policy:"ask"}, loginNotice: registry?.login_notice, error, load };
 }
 
-export function AntigravityAccountsPanel({ model, running, environmentBusy, onRename, proxySources, onStopDefault }) {
+export function AntigravityAccountsPanel({ model, running, environmentBusy, onRename, proxySources, onStopDefault, onOpenCLI }) {
   const tr = useTranslation();
   const [adding, setAdding] = useState(false);
   const [label, setLabel] = useState("");
@@ -117,6 +117,7 @@ export function AntigravityAccountsPanel({ model, running, environmentBusy, onRe
           </InlineSelect></label>}
         <div className="claude-profile-actions">
           <button className="primary" disabled={!running || busy} onClick={()=>model.act(row,"start")}>{tr("打开 Desktop")}</button>
+          {onOpenCLI && <button disabled={!running || busy} onClick={()=>onOpenCLI(row)}>{tr("打开命令行")}</button>}
           {row.running && <button disabled={busy} onClick={e=>row.id==="default" ? onStopDefault(e.currentTarget) : model.act(row,"stop",false,false,e.currentTarget)}>{tr("关闭实例")}</button>}
           {rows.length > 1 && <button className="icon-button claude-profile-delete" disabled={!running || busy} aria-label={tr("删除实例")} onClick={e=>model.remove(row,e.currentTarget)}><Trash2 size={15}/></button>}
         </div>

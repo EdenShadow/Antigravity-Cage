@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"sort"
 	"strings"
@@ -80,7 +81,7 @@ func (m *terminalManager) startReplacing(input terminalRequest, cmd *exec.Cmd, w
 	}
 	m.sequence++
 	title := fmt.Sprintf("终端 %d", m.sequence)
-	if kind == "claude" {
+	if kind == "claude" || kind == "agy" {
 		title = fmt.Sprintf("Agy %d", m.sequence)
 	} else if kind == "claude-login" {
 		title = "Agy 账号登录"
@@ -393,12 +394,44 @@ func (s *Server) createTerminalLocked(input terminalRequest) (*terminalSession, 
 			return nil, err
 		}
 	}
-	if input.Kind != "" && input.Kind != "shell" && input.Kind != "claude" && input.Kind != "claude-login" {
+	if input.Kind != "" && input.Kind != "shell" && input.Kind != "claude" && input.Kind != "claude-login" && input.Kind != "agy" {
 		return nil, errors.New("终端类型无效")
 	}
 	managed := input.Kind == "claude" || input.Kind == "claude-login"
-	if !managed && input.ClaudeAccountID != "" {
+	if !managed && input.ClaudeAccountID != "" && input.Kind != "agy" {
 		return nil, errors.New("普通终端不能指定 Claude 账号")
+	}
+	// A command-line terminal runs in the chosen account's own home, which is
+	// the profile its Desktop already uses. The default account keeps the
+	// environment home so an existing sign-in stays valid.
+	if input.Kind == "agy" && input.ClaudeAccountID != "" {
+		if !validDesktopInstance(input.ClaudeAccountID) {
+			return nil, errors.New("账号 ID 无效")
+		}
+		s.claudeAccounts.mu.Lock()
+		list, err := s.loadClaudeAccounts()
+		s.claudeAccounts.mu.Unlock()
+		if err != nil {
+			return nil, err
+		}
+		if input.ClaudeAccountID != "default" {
+			known := false
+			for _, p := range list.GoogleProfiles {
+				if p.ID == input.ClaudeAccountID {
+					known = true
+					break
+				}
+			}
+			for _, a := range list.Accounts {
+				if a.DesktopInstanceID == input.ClaudeAccountID {
+					known = true
+					break
+				}
+			}
+			if !known || list.DesktopRedirects[input.ClaudeAccountID] != "" {
+				return nil, os.ErrNotExist
+			}
+		}
 	}
 	// Login works even when the last project is disconnected or has moved.
 	// It always runs from the guest home, without loading project settings.
@@ -468,16 +501,45 @@ func (s *Server) createTerminalLocked(input terminalRequest) (*terminalSession, 
 				return nil, errors.New("Claude 账号状态已变化，请重试")
 			}
 			script = managedClaudeTerminalScript(guestPath(workspace), launchCommand, selection.GuestID, selection.Subject, login)
-			if login {
-				if input.loginDraft == nil {
-					finished = func() {
-						ctx, cancel := context.WithTimeout(s.lifetimeContext(), 12*time.Second)
-						defer cancel()
-						_ = s.confirmClaudeLogin(ctx, selection.ID)
-					}
+		}
+		if login {
+			if input.loginDraft == nil {
+				finished = func() {
+					ctx, cancel := context.WithTimeout(s.lifetimeContext(), 12*time.Second)
+					defer cancel()
+					_ = s.confirmClaudeLogin(ctx, selection.ID)
 				}
 			}
 		}
+	}
+	// The Antigravity CLI follows the same managed-account path as the Claude
+	// one: the account is resolved through the registry and its Desktop profile
+	// supplies the home the CLI reads its credential from. The default account
+	// keeps the environment home so an existing sign-in stays valid.
+	if input.Kind == "agy" {
+		instance := "default"
+		if input.ClaudeAccountID != "" && input.ClaudeAccountID != "auto" && input.ClaudeAccountID != "login" {
+			s.claudeAccounts.mu.Lock()
+			list, err := s.loadClaudeAccounts()
+			s.claudeAccounts.mu.Unlock()
+			if err != nil {
+				return nil, err
+			}
+			for _, p := range list.GoogleProfiles {
+				if p.ID == input.ClaudeAccountID {
+					instance = p.ID
+				}
+			}
+			for _, a := range list.Accounts {
+				if a.ID == input.ClaudeAccountID && a.DesktopInstanceID != "" {
+					instance = a.DesktopInstanceID
+				}
+			}
+			if instance == "default" && input.ClaudeAccountID != "default" {
+				return nil, os.ErrNotExist
+			}
+		}
+		script = managedAgyTerminalScript(guestPath(workspace), launchCommand, instance, false)
 	}
 	ordinaryShell := !managed && !componentUpdate
 	if ordinaryShell {
@@ -731,6 +793,33 @@ func managedClaudeTerminalScript(workspace, command, accountID, subject string, 
 	return "cd " + shellescape.Quote(workspace) +
 		" && exec env TERM=xterm-256color COLORTERM=truecolor CAGE_WORKBENCH=1 CAGE_TERMINAL_COMMAND=" +
 		shellescape.Quote(command) + " bash -lic " + shellescape.Quote(body)
+}
+
+// managedAgyTerminalScript mirrors managedClaudeTerminalScript for the
+// Antigravity CLI. That CLI keeps its credential in $HOME/.gemini instead of a
+// config directory, so the account is the home: the default account keeps the
+// environment home and every other account uses the profile its Desktop owns.
+func managedAgyTerminalScript(workspace, command, instance string, login bool) string {
+	home := `"$HOME/.local/share/desktop-profiles/` + instance + `/home"`
+	if instance == "" || instance == "default" {
+		if login {
+			return `exec env TERM=xterm-256color COLORTERM=truecolor agy login --no-browser`
+		}
+		return "cd " + shellescape.Quote(workspace) +
+			` && exec env TERM=xterm-256color COLORTERM=truecolor CAGE_WORKBENCH=1 CAGE_TERMINAL_COMMAND=` +
+			shellescape.Quote(command) + " bash -lic " +
+			shellescape.Quote(`eval "$CAGE_TERMINAL_COMMAND"; unset CAGE_TERMINAL_COMMAND; exec bash -i`)
+	}
+	// $HOME here is the guest home, expanded before the child gets the account
+	// home, so PATH keeps the installed CLI reachable.
+	prefix := `h=` + home + `; mkdir -p "$h"; `
+	if login {
+		return prefix + `cd "$h" && exec env HOME="$h" TERM=xterm-256color COLORTERM=truecolor agy login --no-browser`
+	}
+	return prefix + "cd " + shellescape.Quote(workspace) +
+		` && exec env HOME="$h" PATH="$HOME/.local/bin:$PATH" TERM=xterm-256color COLORTERM=truecolor CAGE_WORKBENCH=1 CAGE_TERMINAL_COMMAND=` +
+		shellescape.Quote(command) + " bash -lic " +
+		shellescape.Quote(`eval "$CAGE_TERMINAL_COMMAND"; unset CAGE_TERMINAL_COMMAND; exec bash -i`)
 }
 
 // The saved command is interpreted only by the guest's interactive shell.

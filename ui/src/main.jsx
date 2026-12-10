@@ -2126,6 +2126,7 @@ function App() {
                   onConfirm={confirm} onInstall={async () => {
                     await action("/tailscale/install", {});
                   }} /> : <AntigravityAccountsPanel model={accountDesktops} proxySources={proxy?.sources || []} onStopDefault={stopDefaultDesktop} running={status.vm_running} environmentBusy={busy || storageRecovery}
+                  onOpenCLI={row => createTerminal(workspace, "agy", row.id).catch(e => notify(e.message))}
                   onRename={desktop => setRename({id: desktop.id, title: desktop.label || "", desktop: true})} />}
               </div>
             </main>
