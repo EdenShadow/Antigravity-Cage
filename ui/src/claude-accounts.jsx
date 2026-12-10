@@ -41,7 +41,7 @@ export function useClaudeAccounts() {
     scheduling: registry?.scheduling || {mode:"balanced",switch_policy:"ask"}, loginNotice: registry?.login_notice, error, load };
 }
 
-export function AntigravityAccountsPanel({ model, running, environmentBusy, onRename, proxySources, onStopDefault, onOpenCLI }) {
+export function AntigravityAccountsPanel({ model, running, environmentBusy, onRename, proxySources, onStopDefault, onOpenCLI, onLoginCLI }) {
   const tr = useTranslation();
   const [adding, setAdding] = useState(false);
   const [label, setLabel] = useState("");
@@ -52,6 +52,18 @@ export function AntigravityAccountsPanel({ model, running, environmentBusy, onRe
   // `agy login --status` reads each profile's own HOME, so one account can be
   // signed in on the command line while another is not.
   const [cli, setCli] = useState(null);
+  const [usage, setUsage] = useState({});
+  const [usageBusy, setUsageBusy] = useState("");
+  // Reading a quota reaches Google, so it happens only when asked for.
+  const readUsage = async (row) => {
+    setUsageBusy(row.id);
+    setError("");
+    try {
+      const value = await api("/desktop-instances/" + row.id + "/cli-usage");
+      setUsage(current => ({ ...current, [row.id]: value }));
+    } catch (e) { setError(e.message); }
+    finally { setUsageBusy(""); }
+  };
   useEffect(() => {
     if (!running) { setCli(null); return; }
     let cancelled = false;
@@ -115,9 +127,17 @@ export function AntigravityAccountsPanel({ model, running, environmentBusy, onRe
             <option value="">{tr("跟随环境出口")}</option>
             {proxySources.map(source=><optgroup key={source.id} label={source.name}>{source.nodes.map(n=><option key={n.id} value={n.id} disabled={!!n.blocked_reason}>{n.name}</option>)}</optgroup>)}
           </InlineSelect></label>}
+        {usage[row.id]?.groups?.length > 0 && <div className="claude-profile-quota">
+          {usage[row.id].groups.flatMap(group => group.buckets.map(bucket =>
+            <span key={group.name + bucket.window} title={group.name + (bucket.reset_time ? " · " + tr("重置时间 {0}", new Date(bucket.reset_time).toLocaleString()) : "")}>
+              {bucket.window === "weekly" ? tr("本周") : bucket.window} {Math.round((bucket.remaining_fraction ?? 0) * 100)}%
+            </span>))}
+        </div>}
         <div className="claude-profile-actions">
           <button className="primary" disabled={!running || busy} onClick={()=>model.act(row,"start")}>{tr("打开 Desktop")}</button>
           {onOpenCLI && <button disabled={!running || busy} onClick={()=>onOpenCLI(row)}>{tr("打开命令行")}</button>}
+          {onLoginCLI && <button disabled={!running || busy} onClick={()=>onLoginCLI(row)}>{tr("登录命令行")}</button>}
+          {running && <button disabled={busy || usageBusy === row.id} onClick={()=>readUsage(row)}>{usageBusy === row.id ? tr("读取中…") : tr("读取额度")}</button>}
           {row.running && <button disabled={busy} onClick={e=>row.id==="default" ? onStopDefault(e.currentTarget) : model.act(row,"stop",false,false,e.currentTarget)}>{tr("关闭实例")}</button>}
           {rows.length > 1 && <button className="icon-button claude-profile-delete" disabled={!running || busy} aria-label={tr("删除实例")} onClick={e=>model.remove(row,e.currentTarget)}><Trash2 size={15}/></button>}
         </div>

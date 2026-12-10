@@ -83,7 +83,7 @@ func (m *terminalManager) startReplacing(input terminalRequest, cmd *exec.Cmd, w
 	title := fmt.Sprintf("终端 %d", m.sequence)
 	if kind == "claude" || kind == "agy" {
 		title = fmt.Sprintf("Agy %d", m.sequence)
-	} else if kind == "claude-login" {
+	} else if kind == "claude-login" || kind == "agy-login" {
 		title = "Agy 账号登录"
 	}
 	session := newTerminalSession(file)
@@ -394,11 +394,11 @@ func (s *Server) createTerminalLocked(input terminalRequest) (*terminalSession, 
 			return nil, err
 		}
 	}
-	if input.Kind != "" && input.Kind != "shell" && input.Kind != "claude" && input.Kind != "claude-login" && input.Kind != "agy" {
+	if input.Kind != "" && input.Kind != "shell" && input.Kind != "claude" && input.Kind != "claude-login" && input.Kind != "agy" && input.Kind != "agy-login" {
 		return nil, errors.New("终端类型无效")
 	}
 	managed := input.Kind == "claude" || input.Kind == "claude-login"
-	if !managed && input.ClaudeAccountID != "" && input.Kind != "agy" {
+	if !managed && input.ClaudeAccountID != "" && input.Kind != "agy" && input.Kind != "agy-login" {
 		return nil, errors.New("普通终端不能指定 Claude 账号")
 	}
 	// A command-line terminal runs in the chosen account's own home, which is
@@ -440,7 +440,7 @@ func (s *Server) createTerminalLocked(input terminalRequest) (*terminalSession, 
 		workspace = input.Workspace
 	}
 	var err error
-	if input.Kind != "claude-login" {
+	if input.Kind != "claude-login" && input.Kind != "agy-login" {
 		workspace, err = s.connectProject(input.Workspace, false)
 		if err != nil {
 			return nil, err
@@ -516,7 +516,7 @@ func (s *Server) createTerminalLocked(input terminalRequest) (*terminalSession, 
 	// one: the account is resolved through the registry and its Desktop profile
 	// supplies the home the CLI reads its credential from. The default account
 	// keeps the environment home so an existing sign-in stays valid.
-	if input.Kind == "agy" {
+	if input.Kind == "agy" || input.Kind == "agy-login" {
 		instance := "default"
 		if input.ClaudeAccountID != "" && input.ClaudeAccountID != "auto" && input.ClaudeAccountID != "login" {
 			s.claudeAccounts.mu.Lock()
@@ -539,7 +539,7 @@ func (s *Server) createTerminalLocked(input terminalRequest) (*terminalSession, 
 				return nil, os.ErrNotExist
 			}
 		}
-		script = managedAgyTerminalScript(guestPath(workspace), launchCommand, instance, false)
+		script = managedAgyTerminalScript(guestPath(workspace), launchCommand, instance, input.Kind == "agy-login")
 	}
 	ordinaryShell := !managed && !componentUpdate
 	if ordinaryShell {

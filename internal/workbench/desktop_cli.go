@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"sort"
@@ -139,4 +140,48 @@ func (s *Server) desktopCLIStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonReply(w, map[string]any{"supported": true, "running": true, "installed": installed, "instances": states})
+}
+
+// agyUsageScript asks the CLI for the account's own quota. The CLI reads the
+// credential from $HOME, so the profile home selects the account.
+func agyUsageScript(id string) string {
+	home := desktopCLIHome(id)
+	if id == "default" {
+		return `exec "$real/.local/bin/agy" usage --json`
+	}
+	return `HOME=` + home + ` exec "$real/.local/bin/agy" usage --json`
+}
+
+// GET /api/desktop-instances/{id}/cli-usage: the account's own quota. This
+// reaches Google, so the panel asks for it on demand instead of on load.
+func (s *Server) desktopCLIUsage(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !validDesktopInstance(id) {
+		http.NotFound(w, r)
+		return
+	}
+	if !s.vmRunning() || s.busy() {
+		http.Error(w, "请先启动环境", http.StatusConflict)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	defer cancel()
+	data, err := s.guest(ctx, `real="$HOME"
+`+agyUsageScript(id))
+	if err != nil {
+		http.Error(w, "无法读取额度", http.StatusBadGateway)
+		return
+	}
+	var payload struct {
+		Status  string `json:"status"`
+		Command struct {
+			Data json.RawMessage `json:"data"`
+		} `json:"command"`
+	}
+	if json.Unmarshal(data, &payload) != nil || payload.Status != "SUCCESS" || len(payload.Command.Data) == 0 {
+		http.Error(w, "额度数据无法解析", http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(payload.Command.Data)
 }

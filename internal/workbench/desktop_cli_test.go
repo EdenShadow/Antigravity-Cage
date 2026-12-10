@@ -65,3 +65,13 @@ func TestDesktopCLIProbeScriptQuotesIDs(t *testing.T) {
 		t.Fatalf("default account does not use the environment home: %s", script)
 	}
 }
+
+func TestAgyUsageScriptUsesTheAccountHome(t *testing.T) {
+	if got := agyUsageScript("default"); !strings.Contains(got, `"$real/.local/bin/agy" usage --json`) || strings.Contains(got, "HOME=") {
+		t.Fatalf("default usage must keep the environment home: %s", got)
+	}
+	got := agyUsageScript("0a1b2c")
+	if !strings.Contains(got, `.local/share/desktop-profiles/0a1b2c/home`) || !strings.Contains(got, `usage --json`) {
+		t.Fatalf("account usage is not scoped to its home: %s", got)
+	}
+}
