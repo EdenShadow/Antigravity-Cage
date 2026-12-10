@@ -75,3 +75,20 @@ func TestAgyUsageScriptUsesTheAccountHome(t *testing.T) {
 		t.Fatalf("account usage is not scoped to its home: %s", got)
 	}
 }
+
+func TestCLIHomeInstanceMapsAccountsToProfiles(t *testing.T) {
+	list := claudeAccountList{
+		Accounts:       []claudeAccount{{ID: "a1", DesktopInstanceID: "d1"}, {ID: "a2"}},
+		GoogleProfiles: []claudeAccount{{ID: "g1"}},
+	}
+	for _, tc := range []struct{ id, want string }{
+		{"a1", "d1"},
+		{"a2", "default"},
+		{"g1", "g1"},
+		{"missing", ""},
+	} {
+		if got := list.cliHomeInstance(tc.id); got != tc.want {
+			t.Fatalf("cliHomeInstance(%q) = %q, want %q", tc.id, got, tc.want)
+		}
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -256,10 +257,15 @@ func (s *Server) hostCLIStart(ctx context.Context, c *hostCLIConn, in hostCLIReq
 		return nil, errTerminalNotReady
 	}
 	// `cage agy` runs the Antigravity CLI the same way `cage claude` runs its
-	// own: the default account uses the environment state the CLI already
-	// signed in.
-	agy := in.Action == "run-agy"
+	// own, and a named account runs the CLI this build is configured for. The
+	// account's desktop profile supplies the home the CLI reads its credential
+	// from, so `cage sarah` signs in where sarah's Desktop signs in.
+	s.mu.Lock()
+	agyDefaults := claudeTerminalCommand(s.preferences) != "claude"
+	s.mu.Unlock()
+	agy := in.Action == "run-agy" || (in.Action == "run-by-name" && agyDefaults)
 	var account claudeSelection
+	var instance string
 	var err error
 	explicit := in.Action == "run-by-name" || in.Account != ""
 	if explicit {
@@ -267,13 +273,32 @@ func (s *Server) hostCLIStart(ctx context.Context, c *hostCLIConn, in hostCLIReq
 		if err != nil {
 			return nil, err
 		}
-		if in.Action == "run-by-name" {
+		if in.Action == "run-by-name" && agy {
+			var id string
+			if id, err = list.byCLIName(in.Name); err == nil {
+				if in.Account != "" && in.Account != id {
+					err = errors.New("这个名称对应的账号已变化，请核对 cage account list 后重试")
+				} else if instance = list.cliHomeInstance(id); instance == "" {
+					err = os.ErrNotExist
+				} else {
+					account = claudeSelection{ID: id}
+				}
+			}
+		} else if in.Action == "run-by-name" {
 			account, err = namedCLIAccount(list, in.Name, in.Account)
 		} else {
 			var id string
 			id, err = resolveCLIAccount(list, in.Account)
 			if err == nil {
-				account, err = list.explicitCodeAccount(id)
+				if agy {
+					instance = list.cliHomeInstance(id)
+					account = claudeSelection{ID: id}
+					if instance == "" {
+						err = os.ErrNotExist
+					}
+				} else {
+					account, err = list.explicitCodeAccount(id)
+				}
 			}
 		}
 		if err != nil {

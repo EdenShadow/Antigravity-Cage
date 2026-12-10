@@ -48,6 +48,7 @@ export function AntigravityAccountsPanel({ model, running, environmentBusy, onRe
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const { refresh } = model;
+  const rows = model.catalog?.instances || [];
   useEffect(() => { void refresh(true); }, [refresh, running]);
   // `agy login --status` reads each profile's own HOME, so one account can be
   // signed in on the command line while another is not.
@@ -72,7 +73,6 @@ export function AntigravityAccountsPanel({ model, running, environmentBusy, onRe
       .catch(() => { if (!cancelled) setCli(null); });
     return () => { cancelled = true; };
   }, [running, rows.length]);
-  const rows = model.catalog?.instances || [];
   const busy = saving || environmentBusy || Boolean(model.pending);
   async function add(event) {
     event.preventDefault();

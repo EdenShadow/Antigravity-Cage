@@ -185,3 +185,23 @@ func (s *Server) desktopCLIUsage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(payload.Command.Data)
 }
+
+// cliHomeInstance maps a CLI account to the desktop instance whose profile
+// home holds its credential. Google profiles are their own instance.
+func (list claudeAccountList) cliHomeInstance(id string) string {
+	for _, p := range list.GoogleProfiles {
+		if p.ID == id {
+			return p.ID
+		}
+	}
+	for _, a := range list.Accounts {
+		if a.ID != id {
+			continue
+		}
+		if a.DesktopInstanceID != "" {
+			return a.DesktopInstanceID
+		}
+		return "default"
+	}
+	return ""
+}
