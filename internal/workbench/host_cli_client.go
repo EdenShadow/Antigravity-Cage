@@ -553,7 +553,7 @@ func HostCLI(ctx context.Context, config, action string, args []string, in, out,
 		}
 	}
 	var dir string
-	if (action == "run" || action == "run-by-name") && !cliGlobal(args) {
+	if (action == "run" || action == "run-by-name" || action == "run-agy") && !cliGlobal(args) {
 		dir, err = os.Getwd()
 		if err != nil {
 			return 1, err

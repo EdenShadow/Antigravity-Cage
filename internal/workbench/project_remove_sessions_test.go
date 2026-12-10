@@ -48,6 +48,8 @@ func TestProjectRemovalRefreshesExternalSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.ready = true
+	// This exercises the Claude launcher; the product default is the Antigravity CLI.
+	s.preferences.ClaudeTerminalCommand = "claude"
 	s.browserControl = browserClientForTest(t, s, browserTransport(func(r *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"tabs":[]}`))}, nil
 	}))

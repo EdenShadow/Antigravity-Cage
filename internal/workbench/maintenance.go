@@ -30,9 +30,6 @@ var maintenanceOrigins = map[string]bool{
 	"deb.debian.org": true, "security.debian.org": true,
 	"github.com": true, "objects.githubusercontent.com": true, "release-assets.githubusercontent.com": true,
 	"registry.npmjs.org": true, "downloads.claude.ai": true, "deb.nodesource.com": true,
-	// The Antigravity CLI tarball is published on Google Storage; the Desktop
-	// review grants the same origin explicitly.
-	"storage.googleapis.com": true,
 }
 
 type maintenanceProxy struct {
@@ -374,6 +371,15 @@ func StartGuestServices(ctx context.Context, configPath string, stdout, stderr i
 
 func RunMaintenanceScript(ctx context.Context, configPath, script string, stdout, stderr io.Writer) error {
 	return runInstallMaintenanceScript(ctx, configPath, script, maintenanceOptions{}, stdout, stderr)
+}
+
+// RunToolsMaintenanceScript updates the tools inside the environment. The
+// Antigravity CLI release is published on Google Storage, the one extra origin
+// that update needs; every other install keeps the reviewed-origin list.
+func RunToolsMaintenanceScript(ctx context.Context, configPath, script string, stdout, stderr io.Writer) error {
+	return runInstallMaintenanceScript(ctx, configPath, script, maintenanceOptions{
+		installHTTPSHosts: []string{"storage.googleapis.com"},
+	}, stdout, stderr)
 }
 
 func runInstallMaintenanceScript(ctx context.Context, configPath, script string, opts maintenanceOptions, stdout, stderr io.Writer) error {

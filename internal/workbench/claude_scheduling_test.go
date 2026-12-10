@@ -11,6 +11,8 @@ import (
 func TestClaudeAutomaticSwitchRequiresQuotaAndConsent(t *testing.T) {
 	s, id, _ := metadataFixture(t)
 	s.ready = true
+	// This exercises the Claude launcher; the product default is the Antigravity CLI.
+	s.preferences.ClaudeTerminalCommand = "claude"
 	a, b := strings.Repeat("a", 24), strings.Repeat("b", 24)
 	list := claudeAccountList{Accounts: []claudeAccount{{ID: a, Label: "A", Email: "a@example.test", Enabled: true, Status: "ready", HandoffGroup: "personal"}, {ID: b, Label: "B", Email: "b@example.test", Enabled: true, Status: "ready", HandoffGroup: "personal"}}}
 	if err := s.saveClaudeAccounts(list); err != nil {

@@ -24,6 +24,8 @@ import (
 func TestPausedSessionHTTPGuestPTY(t *testing.T) {
 	s, id, project := metadataFixture(t)
 	s.ready = true
+	// This exercises the Claude launcher; the product default is the Antigravity CLI.
+	s.preferences.ClaudeTerminalCommand = "claude"
 	s.projectShares = map[string]*projectShare{project: {done: make(chan struct{})}}
 	home, err := filepath.EvalSymlinks(settledTempDir(t))
 	if err != nil {

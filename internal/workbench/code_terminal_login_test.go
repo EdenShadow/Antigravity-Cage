@@ -19,6 +19,8 @@ func TestCodeLoginReturnsToEachInitiatingTerminal(t *testing.T) {
 	home := t.TempDir()
 	project, _ := filepath.EvalSymlinks(t.TempDir())
 	s.ready = true
+	// This exercises the Claude launcher; the product default is the Antigravity CLI.
+	s.preferences.ClaudeTerminalCommand = "claude"
 	s.preferences.Workspace = project
 	if err := writePrivate(filepath.Join(s.profile, "environment.json"), map[string]string{"directory": project}); err != nil {
 		t.Fatal(err)

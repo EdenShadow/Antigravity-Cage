@@ -251,13 +251,15 @@ func run() int {
 		}
 		return installTerminalCommand()
 	}
-	if namedAccount || slices.Contains([]string{"claude", "account", "start", "up", "status", "restart", "login"}, args[0]) || args[0] == "stop" && len(args) == 1 {
+	if namedAccount || slices.Contains([]string{"claude", "agy", "account", "start", "up", "status", "restart", "login"}, args[0]) || args[0] == "stop" && len(args) == 1 {
 		action := args[0]
 		parameters := args[1:]
 		if namedAccount {
 			action, parameters = "run-by-name", args
 		} else if action == "claude" {
 			action = "run"
+		} else if action == "agy" {
+			action = "run-agy"
 		} else if action != "account" && action != "start" && action != "login" && len(args) != 1 {
 			return fail(fmt.Errorf("usage: cage %s", action))
 		}
@@ -653,7 +655,7 @@ func run() int {
 	}
 	// Every Cage operation targets this profile's one persistent environment.
 	switch args[0] {
-	case "up", "login", "shell", "run", "claude", "stop", "doctor", "access", "name":
+	case "up", "login", "shell", "run", "claude", "agy", "stop", "doctor", "access", "name":
 		directory := cage.EnvironmentDir(filepath.Dir(path))
 		if err := os.MkdirAll(directory, 0700); err != nil {
 			return fail(err)
@@ -728,7 +730,7 @@ func run() int {
 		if result := cli.Main([]string{"run", "true"}, cli.Stdio()); result != 0 {
 			return result
 		}
-		if err := workbench.RunMaintenanceScript(context.Background(), path, cage.ToolsUpdateScriptFor(os.Getenv(cage.InstallTLS12Env) == "1"), os.Stdout, os.Stderr); err != nil {
+		if err := workbench.RunToolsMaintenanceScript(context.Background(), path, cage.ToolsUpdateScriptFor(os.Getenv(cage.InstallTLS12Env) == "1"), os.Stdout, os.Stderr); err != nil {
 			return fail(err)
 		}
 		return 0
@@ -736,11 +738,11 @@ func run() int {
 	if args[0] == "access" {
 		args = []string{"run", "bash", "-c", `printf 'Editor password: '; sed -n 's/^password: //p' "$HOME/.config/claude-cage/code-server.yaml"; printf 'Browser password: '; cat "$HOME/.config/claude-cage/browser-password"; printf '\n'`}
 	}
-	allowed := map[string]bool{"setup": true, "run": true, "shell": true, "claude": true, "stop": true, "list": true, "doctor": true, "info": true, "name": true}
+	allowed := map[string]bool{"setup": true, "run": true, "shell": true, "claude": true, "agy": true, "stop": true, "list": true, "doctor": true, "info": true, "name": true}
 	if !allowed[args[0]] {
 		return fail(fmt.Errorf("unknown cage command %q; see cage help", args[0]))
 	}
-	if args[0] == "run" || args[0] == "shell" || args[0] == "claude" {
+	if args[0] == "run" || args[0] == "shell" || args[0] == "claude" || args[0] == "agy" {
 		warnClosedNetwork(path, os.Stderr)
 	}
 	return cli.Main(args, cli.Stdio())
@@ -825,7 +827,7 @@ func requireWorkbenchTools(args []string) []string {
 // Commands whose remaining arguments belong to a program in the environment,
 // such as `cage run ls -h`, or that answer --help themselves.
 var helpPassthrough = map[string]bool{
-	"agent": true, "run": true, "shell": true, "sh": true, "claude": true, "code": true,
+	"agent": true, "run": true, "shell": true, "sh": true, "claude": true, "agy": true, "code": true,
 	"opencode": true, "codex": true, "vibe": true, "pi": true,
 }
 

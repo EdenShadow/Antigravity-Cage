@@ -21,6 +21,8 @@ import (
 func TestClaudeSwitchUnopenedSessionWhenSourceLoggedOut(t *testing.T) {
 	s, _, project := metadataFixture(t)
 	s.ready = true
+	// This exercises the Claude launcher; the product default is the Antigravity CLI.
+	s.preferences.ClaudeTerminalCommand = "claude"
 	s.terminals.sessions = nil
 	s.projectShares = map[string]*projectShare{project: {done: make(chan struct{})}}
 	home, err := filepath.EvalSymlinks(settledTempDir(t))

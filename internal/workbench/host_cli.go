@@ -146,7 +146,7 @@ func (s *Server) hostCLI(w http.ResponseWriter, r *http.Request) {
 	_ = ws.SetReadDeadline(time.Time{})
 	c := &hostCLIConn{Conn: ws}
 	switch input.Action {
-	case "run", "run-by-name":
+	case "run", "run-by-name", "run-agy":
 		err = s.hostCLIRun(r.Context(), c, input)
 	case "login":
 		err = s.hostCLILogin(r.Context(), c)
@@ -255,6 +255,10 @@ func (s *Server) hostCLIStart(ctx context.Context, c *hostCLIConn, in hostCLIReq
 	if !ready || s.busy() {
 		return nil, errTerminalNotReady
 	}
+	// `cage agy` runs the Antigravity CLI the same way `cage claude` runs its
+	// own: the default account uses the environment state the CLI already
+	// signed in.
+	agy := in.Action == "run-agy"
 	var account claudeSelection
 	var err error
 	explicit := in.Action == "run-by-name" || in.Account != ""
@@ -334,7 +338,7 @@ func (s *Server) hostCLIStart(ctx context.Context, c *hostCLIConn, in hostCLIReq
 	if account.ID != "" && update {
 		return nil, errGuestUpdateRequired
 	}
-	if !global && !cliSubcommand(in.Args) && account.ID == "" && account.Subject == "" {
+	if !agy && !global && !cliSubcommand(in.Args) && account.ID == "" && account.Subject == "" {
 		reading, err := s.probeClaude(ctx, "default")
 		if err != nil {
 			return nil, err
@@ -371,8 +375,10 @@ func (s *Server) hostCLIStart(ctx context.Context, c *hostCLIConn, in hostCLIReq
 			return nil, err
 		}
 	}
-	prefix, err := claudeProfileArgs("native", account)
-	if err != nil {
+	var prefix []string
+	if agy {
+		prefix = []string{"agy"}
+	} else if prefix, err = claudeProfileArgs("native", account); err != nil {
 		return nil, err
 	}
 	script := "exec " + shellescape.QuoteCommand(append(prefix, args...))

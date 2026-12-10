@@ -178,6 +178,8 @@ var agents = map[string]struct {
 	// The VM also enforces bypass mode with managed settings: Claude Code
 	// drops the flag when it relaunches itself.
 	"claude": {[]string{"claude", "--dangerously-skip-permissions"}, false},
+	// The Antigravity CLI accepts the same unattended flag.
+	"agy": {[]string{"agy", "--dangerously-skip-permissions"}, false},
 	// Approves every prompt that is not explicitly denied.
 	"opencode": {[]string{"opencode", "--auto"}, true},
 	"codex":    {[]string{"codex", "--dangerously-bypass-approvals-and-sandbox"}, false},
