@@ -29,22 +29,33 @@ if ((Get-Content -LiteralPath (Join-Path $AppDirectory 'Cage.install-id') -Raw) 
 if ((Get-Content -LiteralPath (Join-Path $AppDirectory 'version.txt') -Raw).Trim() -ne $version) { throw 'App version differs from VERSION; rebuild before packaging.' }
 $signTool = $null
 $qemuRuntime = Join-Path $AppDirectory 'resources/runtime/qemu'
+if ($Release -and -not $QemuSourceArchive) {
+    throw 'Release packaging requires -QemuSourceArchive containing the exact QEMU, firmware and linked library sources. Generate it from the built runtime with bundle-qemu-sources.sh.'
+}
+if ($QemuSourceArchive) {
+    if (-not (Test-Path -LiteralPath $QemuSourceArchive -PathType Leaf)) {
+        throw 'The QEMU corresponding source archive does not exist.'
+    }
+    Invoke-BuildTool $sevenZip @('t', '-bso0', '-bsp0', $QemuSourceArchive)
+    $runtimeManifest = Join-Path $qemuRuntime 'cage-build.json'
+    $unsignedManifestHash = if ($signed) {
+        (Get-Content -LiteralPath $runtimeManifest -Raw | ConvertFrom-Json).unsignedManifestSha256
+    } else {
+        (Get-FileHash -LiteralPath $runtimeManifest -Algorithm SHA256).Hash
+    }
+    if ((Get-WindowsQemuSourceManifestHash $QemuSourceArchive) -ne $unsignedManifestHash) {
+        throw 'The corresponding source archive does not match the unsigned build identity of the QEMU runtime.'
+    }
+}
 if ($signed) {
     Assert-WindowsSigningConfiguration
     if ($env:CAGE_WINDOWS_CERT_SHA1 -notmatch '^[0-9A-Fa-f]{40}$') { throw 'Build and verify the signed app before packaging.' }
     if (Test-Path -LiteralPath (Join-Path $AppDirectory 'DEVELOPMENT-BUILD.txt')) { throw 'Rebuild with build-windows.ps1 -Sign or -Release before packaging a signed installer.' }
-    if ($Release -and (-not $QemuSourceArchive -or -not (Test-Path -LiteralPath $QemuSourceArchive -PathType Leaf))) {
-        throw 'Release packaging requires -QemuSourceArchive containing the exact QEMU, firmware and linked library sources. Generate it from the built runtime with bundle-qemu-sources.sh.'
-    }
-    if ($Release) { Invoke-BuildTool $sevenZip @('t', '-bso0', '-bsp0', $QemuSourceArchive) }
     $signTool = Get-SigningTool
     foreach ($file in @('Cage.exe', 'resources/cage.exe', 'resources/mihomo.exe')) {
         Assert-CageReleaseSignature (Join-Path $AppDirectory $file)
     }
     $identity = Get-Content -LiteralPath (Join-Path $qemuRuntime 'cage-build.json') -Raw | ConvertFrom-Json
-    if ($Release -and (Get-WindowsQemuSourceManifestHash $QemuSourceArchive) -ne $identity.unsignedManifestSha256) {
-        throw 'The corresponding source archive does not match the unsigned build identity of the signed QEMU runtime.'
-    }
     foreach ($file in (Get-WindowsQemuBinaries $qemuRuntime)) {
         Assert-CageReleaseSignature $file.FullName
         $entry = @($identity.files | Where-Object name -eq $file.Name)
@@ -118,7 +129,7 @@ if (Test-Path (Join-Path $qemuRuntime 'cage-build.json')) {
         'scripts/build-qemu-windows.sh', '-C', $qemuRuntime, 'cage-build.json', 'build-packages.txt')
     $releaseFiles += @($keymapSource, $changesSource)
 }
-if ($Release) {
+if ($QemuSourceArchive) {
     $sourceExtension = if ($QemuSourceArchive.EndsWith('.tar.gz', [StringComparison]::OrdinalIgnoreCase)) { '.tar.gz' } else { [IO.Path]::GetExtension($QemuSourceArchive) }
     $qemuSourceTarget = Join-Path $OutputDirectory ('qemu-' + $dependencies.qemu.version + '-windows-full-source' + $sourceExtension)
     Copy-Item -LiteralPath $QemuSourceArchive -Destination $qemuSourceTarget -Force

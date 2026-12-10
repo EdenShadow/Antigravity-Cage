@@ -1,7 +1,7 @@
 #requires -Version 7.0
 # CI orchestration only. Builds the checked-out version and never publishes it.
 [CmdletBinding()]
-param([switch]$Release)
+param([switch]$Release, [switch]$IncludeQemuSources)
 . (Join-Path $PSScriptRoot 'windows-common.ps1')
 if (-not $IsWindows) { throw 'This CI entry point requires a disposable Windows runner.' }
 if ($env:CAGE_BUILD_REF -notmatch '^[0-9A-Fa-f]{40}$') { throw 'CAGE_BUILD_REF must be a complete commit SHA.' }
@@ -91,7 +91,7 @@ try {
     # NSIS is x86 and resolves $SYSDIR to SysWOW64. Match its real helper host.
     $installationPowerShell = Join-Path $env:SystemRoot 'SysWOW64/WindowsPowerShell/v1.0/powershell.exe'
     & (Join-Path $PSScriptRoot 'test-windows-installation-files.ps1') -HelperShell $installationPowerShell -InstallerSmoke
-    if ($Release) {
+    if ($Release -or $IncludeQemuSources) {
         Enter-CiPhase 'Corresponding sources'
         & (Join-Path $PSScriptRoot 'prepare-qemu-release.ps1')
         $qemuSource = Join-Path $repository '_output/windows-qemu-sources/full-source.tar.gz'
@@ -125,7 +125,7 @@ try {
     }
     Enter-CiPhase 'Package the installer'
     $packageArguments = @{ Release = $Release; SkipBuild = $true }
-    if ($Release) { $packageArguments.QemuSourceArchive = $qemuSource }
+    if ($qemuSource) { $packageArguments.QemuSourceArchive = $qemuSource }
     & (Join-Path $PSScriptRoot 'package-windows.ps1') @packageArguments
     $version = Get-CageVersion $repository
     $suffix = if ($Release) { '' } else { '-unsigned' }

@@ -47,7 +47,7 @@ jobs:
       - name: Build, test and install the unsigned development package
         env:
           CAGE_BUILD_REF: ${{ inputs.ref }}
-        run: ./scripts/ci-windows-build.ps1
+        run: ./scripts/ci-windows-build.ps1 -IncludeQemuSources:('${{ matrix.os }}' -eq 'windows-2025')
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.artifact_name }}-${{ matrix.os }}
