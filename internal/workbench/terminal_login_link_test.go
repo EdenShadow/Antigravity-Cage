@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 )
@@ -72,6 +73,31 @@ func TestClaudeAuthorizationURL(t *testing.T) {
 		"https://claude.ai/oauth/authorize",
 	} {
 		if claudeAuthorizationURL(invalid) {
+			t.Fatalf("accepted %q", invalid)
+		}
+	}
+}
+
+func TestAntigravityAuthorizationURL(t *testing.T) {
+	build := func(client, redirect, scheme, host string) string {
+		return scheme + "://" + host + "/o/oauth2/auth?access_type=offline&client_id=" + client +
+			"&code_challenge=Vc6aUTSlCq27FI0foPb9bX0U-uMed3Z1e7RCE4tX_kg&code_challenge_method=S256" +
+			"&prompt=consent&redirect_uri=" + url.QueryEscape(redirect) + "&response_type=code&scope=openid&state=Q"
+	}
+	valid := build(antigravityOAuthClientID, antigravityOAuthRedirect, "https", "accounts.google.com")
+	if !terminalLoginURL(valid) {
+		t.Fatalf("rejected %q", valid)
+	}
+	for _, invalid := range []string{
+		build("someone-else.apps.googleusercontent.com", antigravityOAuthRedirect, "https", "accounts.google.com"),
+		build(antigravityOAuthClientID, "https://evil.example/cb", "https", "accounts.google.com"),
+		build(antigravityOAuthClientID, antigravityOAuthRedirect, "http", "accounts.google.com"),
+		build(antigravityOAuthClientID, antigravityOAuthRedirect, "https", "accounts.google.com.evil.test"),
+		build(antigravityOAuthClientID, antigravityOAuthRedirect, "https", "accounts.google.com:8443"),
+		"https://accounts.google.com/o/oauth2/auth",
+		"https://accounts.google.com/oauth2/auth?client_id=" + antigravityOAuthClientID,
+	} {
+		if terminalLoginURL(invalid) {
 			t.Fatalf("accepted %q", invalid)
 		}
 	}

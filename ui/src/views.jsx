@@ -9,8 +9,8 @@ import React, {
 import { useAppearance } from "./appearance";
 import { terminalTheme, systemCodeFont } from "./appearance-state.mjs";
 import { Terminal } from "../.generated/xterm.mjs";
-import { WebLinksAddon } from "@xterm/addon-web-links";
-import { claudeLoginLink, isClaudeLoginLink } from "./terminal-login-link.mjs";
+import { isLoginLink } from "./terminal-login-link.mjs";
+import { wrappedLink } from "./terminal-links.mjs";
 import { FitAddon } from "@xterm/addon-fit";
 import RFB from "../.generated/novnc/core/rfb.js";
 import { api, writeClipboard, nativeAvailable } from "./api";
@@ -328,7 +328,7 @@ function OpenedTerminalView({ session, visible, focused = true, onStatus, onCont
       return result;
     };
     const activateLogin = async (_event, uri) => {
-      if (disposed || !visibleRef.current || !focusedRef.current || !isClaudeLoginLink(uri)) return;
+      if (disposed || !visibleRef.current || !focusedRef.current || !isLoginLink(uri)) return;
       try {
         const tab = await api(`/terminals/${session.id}/login-link`, { url: uri });
         if (!disposed && visibleRef.current && focusedRef.current) await onLoginTab?.({ ...tab, url: uri });
@@ -337,7 +337,7 @@ function OpenedTerminalView({ session, visible, focused = true, onStatus, onCont
     const terminal = new Terminal({
       disableStdin: paused.current,
       linkHandler: { activate(event, uri) {
-        if (isClaudeLoginLink(uri)) return void activateLogin(event, uri);
+        if (isLoginLink(uri)) return void activateLogin(event, uri);
         // Keep xterm's user confirmation for other explicit HTTP(S) links.
         if (window.confirm(translate("打开此终端链接？\n{0}", uri))) window.open(uri, "_blank", "noopener,noreferrer");
       } },
@@ -352,7 +352,25 @@ function OpenedTerminalView({ session, visible, focused = true, onStatus, onCont
     });
     const fitter = new FitAddon();
     terminal.loadAddon(fitter);
-    terminal.loadAddon(new WebLinksAddon(activateLogin, { urlRegex: claudeLoginLink }));
+    // The CLI prints its login link with explicit line breaks, which xterm
+    // keeps as separate rows. Offer a link on every row the URL covers and hand
+    // the reassembled URL to the private workbench browser.
+    terminal.registerLinkProvider({
+      provideLinks(bufferLineNumber, callback) {
+        const buffer = terminal.buffer.active;
+        const first = Math.max(1, bufferLineNumber - 40);
+        const last = Math.min(buffer.length, bufferLineNumber + 40);
+        const rows = [];
+        for (let y = first; y <= last; y++) rows.push(buffer.getLine(y - 1)?.translateToString(true) ?? "");
+        const uri = wrappedLink(rows, bufferLineNumber - first);
+        if (!uri) return callback(undefined);
+        const width = Math.max(1, rows[bufferLineNumber - first].length);
+        callback([{
+          range: { start: { x: 1, y: bufferLineNumber }, end: { x: width, y: bufferLineNumber } },
+          text: uri,
+        }]);
+      },
+    });
     terminal.open(box.current);
     instance.current = terminal;
     let startupPending = Boolean(session.cli_session_id && !session.closed);

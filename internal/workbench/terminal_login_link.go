@@ -9,6 +9,36 @@ import (
 	"time"
 )
 
+// antigravityOAuthClientID is the Antigravity CLI's own Google client; the
+// consent link it prints is the only Google URL that may take over the
+// terminal's private login tab.
+const antigravityOAuthClientID = "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com"
+
+const antigravityOAuthRedirect = "https://antigravity.google/oauth-callback"
+
+func terminalLoginURL(raw string) bool {
+	return claudeAuthorizationURL(raw) || antigravityAuthorizationURL(raw)
+}
+
+func antigravityAuthorizationURL(raw string) bool {
+	if len(raw) > 8192 || strings.ContainsAny(raw, "\r\n\t \\") {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" {
+		return false
+	}
+	if !strings.EqualFold(u.Host, "accounts.google.com") {
+		return false
+	}
+	path := strings.TrimSuffix(u.EscapedPath(), "/")
+	if path != "/o/oauth2/auth" && path != "/o/oauth2/v2/auth" {
+		return false
+	}
+	q := u.Query()
+	return q.Get("client_id") == antigravityOAuthClientID && q.Get("redirect_uri") == antigravityOAuthRedirect
+}
+
 func claudeAuthorizationURL(raw string) bool {
 	if len(raw) > 8192 || strings.ContainsAny(raw, "\r\n\t \\") {
 		return false
@@ -36,8 +66,8 @@ func (s *Server) terminalLoginLink(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &input) {
 		return
 	}
-	if !claudeAuthorizationURL(input.URL) {
-		http.Error(w, "请选择 Claude 官方授权链接", 400)
+	if !terminalLoginURL(input.URL) {
+		http.Error(w, "请选择官方授权链接", 400)
 		return
 	}
 	terminal := s.terminals.get(r.PathValue("id"))
