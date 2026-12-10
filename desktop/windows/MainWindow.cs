@@ -549,9 +549,9 @@ internal sealed class MainWindow : Form
                     break;
                 case "saveJSONFile":
                 {
-                    var data = System.Text.Encoding.UTF8.GetBytes(request.Text("text"));
-                    if (data.Length is 0 or > 64 * 1024) throw new InvalidDataException("导出内容无效");
-                    try { using var json = JsonDocument.Parse(data); }
+                    var credentialBytes = System.Text.Encoding.UTF8.GetBytes(request.Text("text"));
+                    if (credentialBytes.Length is 0 or > 64 * 1024) throw new InvalidDataException("导出内容无效");
+                    try { using var json = JsonDocument.Parse(credentialBytes); }
                     catch (JsonException) { throw new InvalidDataException("导出内容无效"); }
                     using var picker = new SaveFileDialog {
                         Filter = "JSON (*.json)|*.json", Title = InterfaceLanguage.Text("导出登录 JSON"),
@@ -569,7 +569,7 @@ internal sealed class MainWindow : Form
                             System.Security.AccessControl.FileSystemRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
                         using (var stream = new FileInfo(temporary).Create(FileMode.CreateNew,
                             System.Security.AccessControl.FileSystemRights.FullControl, FileShare.None, 4096, FileOptions.None, acl))
-                            stream.Write(data);
+                            stream.Write(credentialBytes);
                         File.Move(temporary, picker.FileName, overwrite: true);
                         result = true;
                     }
