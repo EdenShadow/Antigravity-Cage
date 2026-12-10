@@ -11,7 +11,7 @@ import {
   reconcileTerminalAccount,
 } from "./terminal-menu-state.mjs";
 
-export function TerminalMenu({ choice, busy, atLimit = false, profiles, usesOfficialCLI, onClose, onSelect }) {
+export function TerminalMenu({ choice, busy, atLimit = false, profiles, usesOfficialCLI, accounts = [], onClose, onSelect }) {
   const tr = useTranslation();
   const menu = useRef(null);
   const [configuring, setConfiguring] = useState(false);
@@ -87,7 +87,7 @@ export function TerminalMenu({ choice, busy, atLimit = false, profiles, usesOffi
     if (next !== account) applyAccount(next);
   }, [configuring, account, profiles.accounts, profiles.scheduling?.switch_policy]);
   const configureCode = () => {
-    if (!usesOfficialCLI) { onSelect("claude"); return; }
+    if (!usesOfficialCLI) { onSelect("agy"); return; }
     manualAccount.current = false;
     manualHandoff.current = false;
     applyAccount(defaultTerminalAccount(profiles.accounts));
@@ -133,6 +133,11 @@ export function TerminalMenu({ choice, busy, atLimit = false, profiles, usesOffi
       <button role="menuitem" disabled={busy || atLimit} onClick={configureCode}>
         <AgentIcon />{tr("Agy 终端")}
       </button>
+      {!usesOfficialCLI && accounts.map(account =>
+        <button key={account.id} role="menuitem" disabled={busy || atLimit}
+          onClick={() => onSelect("agy", account.id)}>
+          <AgentIcon />{tr("Agy · {0}", account.label || account.id)}
+        </button>)}
     </div>
   );
 }

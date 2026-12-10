@@ -858,6 +858,7 @@ function App() {
       atLimit={liveTerminalCount(tabs) + (enrollmentID ? 1 : 0) >= TERMINAL_LIMIT}
       usesOfficialCLI={(settings?.claude_terminal_command?.trim() || "agy") === "claude"}
       onClose={() => setTerminalChoice(null)}
+      accounts={accountDesktops.catalog?.instances || []}
       onSelect={(kind, accountId, autoHandoff) => createTerminal(terminalChoice.path, kind, accountId, autoHandoff, terminalChoice.split).catch((e) => notify(e.message))} />
   );
   const openEditor = async (path = workspace) => {
