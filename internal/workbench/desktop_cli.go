@@ -1,0 +1,142 @@
+package workbench
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+
+	"al.essio.dev/pkg/shellescape"
+)
+
+// The Antigravity CLI keeps its credential in $HOME/.gemini, so one home can
+// hold both the desktop application and the command-line login. The default
+// account keeps the environment's own home; every other account reads the CLI
+// state inside its desktop profile.
+func desktopCLIHome(id string) string {
+	if id == "default" {
+		return `"$real"`
+	}
+	return `"$real/.local/share/desktop-profiles/` + id + `/home"`
+}
+
+type desktopCLIState struct {
+	SignedIn bool   `json:"signed_in"`
+	Email    string `json:"email,omitempty"`
+	// Available is false when this environment has no Antigravity CLI.
+	Available bool `json:"available"`
+}
+
+// One guest call reports every account, so a panel refresh stays a single
+// round trip. `agy login --status` only reads the profile's credential file
+// and never contacts Google.
+const desktopCLIProbe = `real="$HOME"
+bin="$real/.local/bin/agy"
+if [ -x "$bin" ]; then printf 'installed\t1\n'; else printf 'installed\t0\n'; fi
+%s`
+
+func desktopCLIProbeScript(ids []string) string {
+	var b strings.Builder
+	for _, id := range ids {
+		fmt.Fprintf(&b, `if out=$(HOME=%s "$bin" login --status 2>/dev/null); then
+  printf '%%s\t%%s\n' %s "$out"
+else
+  printf '%%s\t\n' %s
+fi
+`, desktopCLIHome(id), shellescape.Quote(id), shellescape.Quote(id))
+	}
+	return fmt.Sprintf(desktopCLIProbe, b.String())
+}
+
+func parseDesktopCLIProbe(data []byte) (bool, map[string]desktopCLIState) {
+	installed := false
+	states := map[string]desktopCLIState{}
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		key, value, ok := strings.Cut(line, "\t")
+		if !ok {
+			continue
+		}
+		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+		if key == "installed" {
+			installed = value == "1"
+			continue
+		}
+		state := desktopCLIState{Available: installed}
+		if email := signedInEmail(value); email != "" {
+			state.SignedIn, state.Email = true, email
+		}
+		states[key] = state
+	}
+	for id, state := range states {
+		state.Available = installed
+		states[id] = state
+	}
+	return installed, states
+}
+
+// "Signed in as user@example.com (Google OAuth)." is the only line the CLI
+// prints for a signed-in profile.
+func signedInEmail(status string) string {
+	rest, ok := strings.CutPrefix(status, "Signed in as ")
+	if !ok {
+		return ""
+	}
+	if i := strings.IndexAny(rest, " \t("); i >= 0 {
+		rest = rest[:i]
+	}
+	if !strings.Contains(rest, "@") {
+		return ""
+	}
+	return rest
+}
+
+func (s *Server) desktopCLIStates(ctx context.Context, ids []string) (bool, map[string]desktopCLIState, error) {
+	sort.Strings(ids)
+	data, err := s.guest(ctx, desktopCLIProbeScript(ids))
+	if err != nil {
+		return false, nil, err
+	}
+	installed, states := parseDesktopCLIProbe(data)
+	return installed, states, nil
+}
+
+// GET /api/desktop-instances/cli: command-line sign-in state per desktop.
+func (s *Server) desktopCLIStatus(w http.ResponseWriter, r *http.Request) {
+	if !s.accountDesktopsSupported() {
+		jsonReply(w, map[string]any{"supported": false, "instances": map[string]desktopCLIState{}})
+		return
+	}
+	if !s.vmRunning() {
+		jsonReply(w, map[string]any{"supported": true, "running": false, "instances": map[string]desktopCLIState{}})
+		return
+	}
+	s.claudeAccounts.mu.Lock()
+	list, err := s.loadClaudeAccounts()
+	s.claudeAccounts.mu.Unlock()
+	if err != nil {
+		requestError(w, err)
+		return
+	}
+	ids := make([]string, 0, len(list.Accounts)+1)
+	if list.hasDefaultDesktop() {
+		ids = append(ids, "default")
+	}
+	for _, a := range list.Accounts {
+		if id := a.DesktopInstanceID; id != "" && id != "default" {
+			ids = append(ids, id)
+		}
+	}
+	for _, p := range list.GoogleProfiles {
+		ids = append(ids, p.ID)
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	installed, states, err := s.desktopCLIStates(ctx, ids)
+	if err != nil {
+		http.Error(w, "无法读取命令行账号状态", 502)
+		return
+	}
+	jsonReply(w, map[string]any{"supported": true, "running": true, "installed": installed, "instances": states})
+}

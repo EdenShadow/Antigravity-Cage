@@ -1,0 +1,67 @@
+package workbench
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestParseDesktopCLIProbe(t *testing.T) {
+	output := "installed\t1\n" +
+		"default\tSigned in as mcallhiedi@gmail.com (Google OAuth).\n" +
+		"abc123\t\n" +
+		"def456\tSigned in as other@example.com (Google OAuth).\n"
+	installed, states := parseDesktopCLIProbe([]byte(output))
+	if !installed {
+		t.Fatal("installed flag lost")
+	}
+	if got := states["default"]; !got.SignedIn || got.Email != "mcallhiedi@gmail.com" || !got.Available {
+		t.Fatalf("default: %+v", got)
+	}
+	if got := states["abc123"]; got.SignedIn || got.Email != "" || !got.Available {
+		t.Fatalf("signed-out profile: %+v", got)
+	}
+	if got := states["def456"]; !got.SignedIn || got.Email != "other@example.com" {
+		t.Fatalf("second profile: %+v", got)
+	}
+}
+
+func TestParseDesktopCLIProbeWithoutCLI(t *testing.T) {
+	installed, states := parseDesktopCLIProbe([]byte("installed\t0\ndefault\t\n"))
+	if installed {
+		t.Fatal("missing CLI reported as installed")
+	}
+	if got := states["default"]; got.Available || got.SignedIn {
+		t.Fatalf("state without the CLI: %+v", got)
+	}
+}
+
+func TestSignedInEmail(t *testing.T) {
+	for _, tc := range []struct{ line, want string }{
+		{"Signed in as mcallhiedi@gmail.com (Google OAuth).", "mcallhiedi@gmail.com"},
+		{"Signed in as a@b.c", "a@b.c"},
+		{"Error: not signed in; run 'agy login' to sign in", ""},
+		{"Signed in as nobody", ""},
+		{"", ""},
+	} {
+		if got := signedInEmail(tc.line); got != tc.want {
+			t.Fatalf("signedInEmail(%q) = %q, want %q", tc.line, got, tc.want)
+		}
+	}
+}
+
+func TestDesktopCLIProbeScriptQuotesIDs(t *testing.T) {
+	script := desktopCLIProbeScript([]string{"default", "0a1b2c"})
+	if !strings.Contains(script, `printf '%s\t%s\n' 0a1b2c "$out"`) {
+		t.Fatalf("profile id missing: %s", script)
+	}
+	if !strings.Contains(script, `"$real/.local/share/desktop-profiles/0a1b2c/home"`) {
+		t.Fatalf("profile home missing: %s", script)
+	}
+	quoted := desktopCLIProbeScript([]string{"a b"})
+	if !strings.Contains(quoted, `printf '%s\t%s\n' 'a b' "$out"`) {
+		t.Fatalf("unsafe profile id not quoted: %s", quoted)
+	}
+	if !strings.Contains(script, `HOME="$real" "$bin" login --status`) {
+		t.Fatalf("default account does not use the environment home: %s", script)
+	}
+}

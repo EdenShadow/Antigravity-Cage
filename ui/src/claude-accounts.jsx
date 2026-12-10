@@ -49,6 +49,17 @@ export function AntigravityAccountsPanel({ model, running, environmentBusy, onRe
   const [error, setError] = useState("");
   const { refresh } = model;
   useEffect(() => { void refresh(true); }, [refresh, running]);
+  // `agy login --status` reads each profile's own HOME, so one account can be
+  // signed in on the command line while another is not.
+  const [cli, setCli] = useState(null);
+  useEffect(() => {
+    if (!running) { setCli(null); return; }
+    let cancelled = false;
+    api("/desktop-instances/cli")
+      .then(value => { if (!cancelled) setCli(value); })
+      .catch(() => { if (!cancelled) setCli(null); });
+    return () => { cancelled = true; };
+  }, [running, rows.length]);
   const rows = model.catalog?.instances || [];
   const busy = saving || environmentBusy || Boolean(model.pending);
   async function add(event) {
@@ -84,7 +95,14 @@ export function AntigravityAccountsPanel({ model, running, environmentBusy, onRe
             <div className="claude-profile-name"><strong>{row.label}</strong>
               <button className="icon-button claude-profile-edit" disabled={busy} aria-label={tr("修改备注")} onClick={()=>onRename(row)}><Pencil size={14}/></button>
             </div>
-            <div className="claude-profile-meta">{row.running ? tr("运行中") : tr("未启动")}</div>
+            <div className="claude-profile-meta">{row.running ? tr("运行中") : tr("未启动")}
+              {(() => {
+                const state = cli?.instances?.[row.id];
+                if (!state) return null;
+                if (!state.available) return <> · {tr("命令行不可用")}</>;
+                return <> · {tr("命令行")} {state.signed_in ? tr("已登录 {0}", state.email) : tr("未登录")}</>;
+              })()}
+            </div>
           </div>
         </div>
         {row.account_id && !!proxySources?.length && <label className="claude-profile-config">{tr("账号出口")}
