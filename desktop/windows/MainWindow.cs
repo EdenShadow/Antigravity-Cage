@@ -39,7 +39,7 @@ internal sealed class MainWindow : Form
         };
         Deactivate += (_, _) => { PublishFocus(false); Script("window.dispatchEvent(new Event('cage-window-deactivated'));"); };
         AutoScaleMode = AutoScaleMode.Dpi; AutoScaleDimensions = new SizeF(96, 96);
-        Text = "Cage";
+        Text = "Antigravity Cage";
         chrome = WindowChrome.SystemDefault();
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = chrome.Background;
@@ -69,7 +69,7 @@ internal sealed class MainWindow : Form
                 if (item.Tag is TrayItemMetadata meta) item.Text = InterfaceLanguage.Text(meta.SourceKey);
             (chrome ?? WindowChrome.SystemDefault()).ApplyMenu(trayMenu);
         };
-        tray = new NotifyIcon { Icon = Icon, Text = "Cage", Visible = true, ContextMenuStrip = trayMenu };
+        tray = new NotifyIcon { Icon = Icon, Text = "Antigravity Cage", Visible = true, ContextMenuStrip = trayMenu };
         tray.DoubleClick += (_, _) => RestoreWindow();
         tray.BalloonTipClicked += (_, _) => {
             RestoreWindow();
@@ -547,6 +547,44 @@ internal sealed class MainWindow : Form
                         File.WriteAllText(picker.FileName, themeText, new System.Text.UTF8Encoding(false)); result = true;
                     }
                     break;
+                case "saveJSONFile":
+                {
+                    var data = System.Text.Encoding.UTF8.GetBytes(request.Text("text"));
+                    if (data.Length is 0 or > 64 * 1024) throw new InvalidDataException("导出内容无效");
+                    try { using var json = JsonDocument.Parse(data); }
+                    catch (JsonException) { throw new InvalidDataException("导出内容无效"); }
+                    using var picker = new SaveFileDialog {
+                        Filter = "JSON (*.json)|*.json", Title = InterfaceLanguage.Text("导出登录 JSON"),
+                        FileName = Path.GetFileName(request.Text("filename")), DefaultExt = "json", AddExtension = true
+                    };
+                    if (picker.ShowDialog(this) != DialogResult.OK) { result = false; break; }
+                    var temporary = Path.Combine(Path.GetDirectoryName(picker.FileName)!, ".cage-" + Guid.NewGuid().ToString("N") + ".tmp");
+                    try
+                    {
+                        using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+                        var owner = identity.User ?? throw new IOException();
+                        var acl = new System.Security.AccessControl.FileSecurity();
+                        acl.SetAccessRuleProtection(true, false);
+                        acl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(owner,
+                            System.Security.AccessControl.FileSystemRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
+                        using (var stream = new FileInfo(temporary).Create(FileMode.CreateNew,
+                            System.Security.AccessControl.FileSystemRights.FullControl, FileShare.None, 4096, FileOptions.None, acl))
+                            stream.Write(data);
+                        File.Move(temporary, picker.FileName, overwrite: true);
+                        result = true;
+                    }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+                    {
+                        throw new IOException("登录 JSON 未能保存，请检查保存位置的权限");
+                    }
+                    finally
+                    {
+                        try { File.Delete(temporary); }
+                        catch (IOException) { }
+                        catch (UnauthorizedAccessException) { }
+                    }
+                    break;
+                }
                 case "shareLocalProject":
                 {
                     var connection = request.Text("connection_id");
@@ -779,7 +817,7 @@ internal sealed class MainWindow : Form
           const fileActions = new Set([
             'uploadHostFiles', 'chooseUploadFiles', 'clipboardSyncRead', 'clipboardSyncWrite',
             'saveBrowserDownload', 'browserDownloadAction', 'desktopFileAction', 'exportDiagnostics',
-            'importTheme', 'exportTheme', 'saveRecoveryKey', 'shareLocalProject', 'chooseFolder', 'chooseGuestMedia',
+            'importTheme', 'exportTheme', 'saveRecoveryKey', 'saveJSONFile', 'shareLocalProject', 'chooseFolder', 'chooseGuestMedia',
           ]);
           chrome.webview.addEventListener('message', ({data}) => {
             const item = pending.get(data.id); if (!item) return;

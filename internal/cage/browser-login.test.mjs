@@ -74,6 +74,23 @@ test("regular account cookies survive a browser restart without entering other l
   }
 });
 
+test("private account web links identify their tabs and release the context on close", async () => {
+  const disposed = [];
+  const browser = new LoginBrowser(async (method, params) => {
+    if (method === "Target.createBrowserContext") return { browserContextId: "private-account" };
+    if (method === "Target.createTarget") return { targetId: "tab" };
+    if (method === "Target.disposeBrowserContext") disposed.push(params.browserContextId);
+  });
+  const result = await browser.open("a".repeat(24), "https://claude.ai/", tab => {
+    assert.equal(browser.tab(tab).incognito, true);
+    assert.equal(browser.tab(tab).routeScoped, true);
+    return "session";
+  }, { external: true, private: true, account: "b".repeat(24) });
+  assert.equal(result.incognito, true);
+  await browser.targetClosed(result.id);
+  assert.deepEqual(disposed, ["private-account"]);
+});
+
 test("only official sign-in paths opt external links into login handling", () => {
   for (const address of ["https://claude.ai/login/app-google-auth","https://claude.com/cai/login/app-google-auth","https://claude.ai/magic-link","https://claude.ai/sso-callback","https://claude.ai/login/sso-providers","https://claude.com/cai/oauth/authorize?state=one","https://api.workos.com/sso/authorize?redirect_uri=https://claude.ai/sso-callback","https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https://claude.com/auth"])
     assert.equal(isClaudeSignIn(address), true, address);

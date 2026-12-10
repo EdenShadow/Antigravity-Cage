@@ -10,7 +10,7 @@ if [[ "${1:-}" == --intel-macos-test ]]; then
   bundle_id+=.intel-macos-test
   app_name='Antigravity Cage Intel'
 fi
-build_output="${CAGE_BUILD_OUTPUT:-$PWD/_output/$app_name.app}"
+build_output="${CAGE_BUILD_OUTPUT:-$PWD/_output/Cage.app}"
 if [[ "$build_output" != /*.app ]]; then echo 'CAGE_BUILD_OUTPUT must be an absolute .app path.' >&2; exit 2; fi
 check_destination() {
   local target="$1"

@@ -35,6 +35,25 @@ await CliUpdateTests.Run();
 if (args is ["--updater-tests"]) return;
 if (args is ["--app-updater-only"]) return;
 
+var configTestHome = Directory.CreateTempSubdirectory("cage-config-path-");
+try
+{
+    var current = Path.Combine(configTestHome.FullName, ".antigravity-cage", "config.json");
+    var legacy = Path.Combine(configTestHome.FullName, ".claude-cage", "config.json");
+    if (Backend.ResolveConfigPath(configTestHome.FullName, false, null, null) != current)
+        throw new Exception("A fresh Windows profile did not use the same folder as the Antigravity CLI.");
+    Directory.CreateDirectory(Path.GetDirectoryName(legacy)!);
+    File.WriteAllText(legacy, "{}");
+    if (Backend.ResolveConfigPath(configTestHome.FullName, false, null, null) != legacy)
+        throw new Exception("The previous Windows profile was not retained.");
+    Directory.CreateDirectory(Path.GetDirectoryName(current)!);
+    File.WriteAllText(current, "{}");
+    if (Backend.ResolveConfigPath(configTestHome.FullName, false, null, null) != current ||
+        Backend.ResolveConfigPath(configTestHome.FullName, false, legacy, current) != legacy)
+        throw new Exception("Windows profile precedence changed.");
+}
+finally { configTestHome.Delete(recursive: true); }
+
 #if WINDOWS
 NativeInputTests.Run();
 TrayMenuTests.Run();

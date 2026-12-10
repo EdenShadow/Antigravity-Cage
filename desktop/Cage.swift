@@ -194,7 +194,7 @@ final class CageApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         main.addItem(appItem)
         let appMenu = NSMenu(title: "Cage")
         appItem.submenu = appMenu
-        appMenu.addItem(withTitle: CageLanguage.text("关于 Antigravity Cage"), action: #selector(about), keyEquivalent: "")
+        appMenu.addItem(withTitle: CageLanguage.text("关于 Cage").replacingOccurrences(of: "Cage", with: "Antigravity Cage"), action: #selector(about), keyEquivalent: "")
         appMenu.addItem(withTitle: CageLanguage.text("检查应用更新…"), action: #selector(checkApplicationUpdate), keyEquivalent: "")
         completeUpdateMenu = appMenu.addItem(withTitle: CageLanguage.text("完成待安装更新…"), action: #selector(completePendingUpdate), keyEquivalent: "")
         completeUpdateMenu.isHidden = !controllerNeedsUpdate
@@ -796,6 +796,24 @@ final class CageApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
                 guard response == .OK, let url = panel.url else { replyHandler(false, nil); return }
                 do { try data.write(to: url, options: .atomic); replyHandler(true, nil) }
                 catch { replyHandler(nil, "主题未能导出，请检查保存位置的权限") }
+            }
+        case "saveJSONFile":
+            guard !nativeFilePanelOpen else { replyHandler(nil, "请先完成当前文件窗口"); return }
+            guard let text = body["text"] as? String, let data = text.data(using: .utf8), data.count <= 64 * 1024,
+                  (try? JSONSerialization.jsonObject(with: data)) != nil,
+                  let filename = body["filename"] as? String else { replyHandler(nil, "导出内容无效"); return }
+            let panel = NSSavePanel(); panel.allowedContentTypes = [.json]; panel.canCreateDirectories = true
+            panel.nameFieldStringValue = (filename as NSString).lastPathComponent
+            panel.title = CageLanguage.text("导出登录 JSON")
+            nativeFilePanelOpen = true
+            panel.beginSheetModal(for: window) { response in
+                self.nativeFilePanelOpen = false
+                guard response == .OK, let url = panel.url else { replyHandler(false, nil); return }
+                do {
+                    try data.write(to: url, options: .atomic)
+                    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+                    replyHandler(true, nil)
+                } catch { replyHandler(nil, "登录 JSON 未能保存，请检查保存位置的权限") }
             }
         case "shareLocalProject":
             guard !nativeFilePanelOpen, let connection = body["connection_id"] as? String,

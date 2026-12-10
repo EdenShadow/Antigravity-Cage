@@ -276,6 +276,7 @@ func (s *Server) hostCLIStart(ctx context.Context, c *hostCLIConn, in hostCLIReq
 	var instance string
 	var err error
 	explicit := in.Action == "run-by-name" || in.Account != ""
+	autoAgy := agy && !explicit && newAgyCLIInvocation(in.Args)
 	if agy {
 		list, loadErr := s.cliAccountRoster()
 		if loadErr != nil {
@@ -288,6 +289,8 @@ func (s *Server) hostCLIStart(ctx context.Context, c *hostCLIConn, in hostCLIReq
 			}
 		} else if in.Account != "" {
 			instance, err = resolveAgyAccount(list, in.Account)
+		} else if autoAgy {
+			instance, err = s.selectNewAgyAccount(ctx, list)
 		} else {
 			instance, err = s.selectedAgyInstance(list)
 		}
@@ -350,7 +353,7 @@ func (s *Server) hostCLIStart(ctx context.Context, c *hostCLIConn, in hostCLIReq
 	}
 	command, verb := cliWords(in.Args)
 	changeAuth := command == "auth" && (verb == "login" || verb == "logout") || agy && (command == "login" || command == "logout")
-	use := &hostCLIUse{account: account.ID, changesAuth: changeAuth}
+	use := &hostCLIUse{account: account.ID, changesAuth: changeAuth, agy: agy}
 	if !cliInfo(in.Args) {
 		use.profile = nativeCLIProfile(account)
 		if err := s.checkCLIAccountUse(account, changeAuth); err != nil {
@@ -484,7 +487,9 @@ func (s *Server) hostCLIStart(ctx context.Context, c *hostCLIConn, in hostCLIReq
 	}
 	published = true
 	// A single-use account does not become the project's next automatic pick.
-	if !explicit && account.ID != "" {
+	if autoAgy {
+		s.noteAgySelection(instance)
+	} else if !agy && !explicit && account.ID != "" {
 		s.noteClaudeSelection(account.ID, project)
 	}
 	return p, nil

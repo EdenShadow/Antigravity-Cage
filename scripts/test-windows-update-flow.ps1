@@ -55,7 +55,7 @@ function Start-Fixture([string]$Executable, [string]$Profile, [string[]]$Argumen
     $start.UseShellExecute = $false
     $start.WorkingDirectory = $root
     # Test relative-to-absolute profile inheritance through the real launcher.
-    $start.Environment['CLAUDE_CAGE_CONFIG'] = [IO.Path]::GetRelativePath($root, (Join-Path $Profile 'config.json'))
+    $start.Environment['ANTIGRAVITY_CAGE_CONFIG'] = [IO.Path]::GetRelativePath($root, (Join-Path $Profile 'config.json'))
     foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
     return [Diagnostics.Process]::Start($start)
 }

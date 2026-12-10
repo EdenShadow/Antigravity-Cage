@@ -83,6 +83,7 @@ type claudeAccountList struct {
 	Accounts              []claudeAccount   `json:"accounts"`
 	PendingLogin          string            `json:"pending_login,omitempty"`
 	Scheduling            claudeScheduling  `json:"scheduling"`
+	AgyScheduling         agyScheduling     `json:"agy_scheduling,omitzero"`
 }
 
 type claudeScheduling struct {
@@ -118,6 +119,7 @@ type claudeAccountManager struct {
 	recoverLogin    func(context.Context, string, string, string) (claudeGuestSnapshot, error)
 	mu              sync.Mutex
 	lastPick        string
+	agyLastPick     string
 	recent          map[string]claudeProjectPick
 	refreshing      map[string]*claudeRefresh
 	attempted       map[string]time.Time
@@ -239,6 +241,7 @@ func (s *Server) saveClaudeAccounts(list claudeAccountList) error {
 	if err := list.prepareCLIAccounts(); err != nil {
 		return err
 	}
+	list.AgyScheduling.Enabled = slices.DeleteFunc(slices.Clone(list.AgyScheduling.Enabled), func(id string) bool { return !list.hasDesktop(id) })
 	if err := writePrivate(filepath.Join(s.profile, "claude-accounts.json"), list); err != nil {
 		return errors.New("Claude 账号设置未保存，请检查配置目录权限和磁盘空间")
 	}

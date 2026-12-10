@@ -955,7 +955,7 @@ const server = http.createServer(async (req, res) => {
       const accountHome = input.account && (input.url === "https://claude.ai" || input.url === "https://claude.ai/");
       if (req.url === "/login-open" || (req.url === "/new" && (input.route || accountHome || isClaudeSignIn(input.url)))) {
         const external = req.url === "/new" && !isClaudeSignIn(input.url);
-        const privateLogin = !external && !existsSync("/etc/claude-cage/login-browser-mode");
+        const privateLogin = external ? input.incognito === true : !existsSync("/etc/claude-cage/login-browser-mode");
         openingTargets++;
         try {
           return await loginBrowser.open(input.login || randomUUID(), input.url, async tab => {

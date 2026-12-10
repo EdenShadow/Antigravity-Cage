@@ -11,6 +11,8 @@ keywords: 多账号 账号池 登录 加入调度 自动分配 接续 切换 分
 
 账号卡片按模型分组展示剩余额度、重置时间和读取时间。点击单账号「读取额度」或顶部「刷新额度」会通过各账号绑定的代理查询 Google。进入页面只读取本地登录状态与上次查询结果，不自动请求额度。过期数据会显示「等待更新」，查询失败会保留带时间戳的历史读数。
 
+账号卡片还提供「导出登录 JSON」：点击后把该账号的 CLI 登录凭据保存为 JSON，字段为 `auth_method`、`id_token_email` 和 `token`（`access_token`、`refresh_token`、`expiry`、`token_type`），可直接交给其他工具使用。导出只读取该账号 HOME 下的 `.gemini/antigravity-cli/antigravity-oauth-token`，不发起任何网络请求；保存对话框由本机打开，文件以 0600 权限写入。凭据等同于账号权限，请妥善保管，不要提交到仓库或分享。
+
 ```sh
 cage account list                   # 查看账号编号、ID、备注、出口与当前 CLI 默认账号
 cage account use 2                  # 将后续 CLI 任务切换到账号 2
@@ -21,10 +23,12 @@ cage account usage 2                # 查询账号 2 的模型额度，输出 JS
 cage account proxy 2 NODE_ID        # 绑定设置中已导入的代理节点
 cage account proxy 2 auto           # 改为跟随环境出口
 cage account use default            # 切回原环境中的默认账号
-cage account use auto               # 取消固定选择，优先使用默认账号
+cage account use auto               # 取消固定选择，恢复自动分配
 ```
 
 选择器支持编号（`2` / `#02`）、固定 ID 或唯一备注。`cage account rename 2 work` 后也可以用 `cage work` 启动。存在旧 Claude 配置时，可用 `cage agy account list/use/run/usage/proxy` 明确操作 Antigravity 账号。
+
+在账号卡片开启「参与自动分配」后，工作台新建的 Antigravity 终端和 `cage agy` 的新会话会自动选账号。均衡分配优先选运行会话较少的账号，再比较近期查询到的额度。按列表顺序优先使用第一个符合条件的账号。固定默认账号或手动指定账号时，使用指定账号。没有账号参与自动分配时，使用原有默认规则。
 
 切换默认账号只影响新任务，已有 CLI 会话继续使用启动时的账号与代理。修改代理前必须关闭该账号的 Desktop 和 CLI。节点不可用时会报错，绝不回落到另一个出口。已删除的默认选择也会报错，须显式重新选择账号。
 

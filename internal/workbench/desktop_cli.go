@@ -149,9 +149,10 @@ func (s *Server) desktopCLIStatus(w http.ResponseWriter, r *http.Request) {
 			usage[id] = data
 		}
 	}
-	selected, _ := s.selectedAgyInstance(list)
+	pin, selected := s.agySelectionStatus(list)
 	w.Header().Set("Cache-Control", "no-store")
-	jsonReply(w, map[string]any{"supported": true, "running": true, "installed": installed, "instances": states, "usage": usage, "selected_id": selected})
+	jsonReply(w, map[string]any{"supported": true, "running": true, "installed": installed, "instances": states, "usage": usage,
+		"selected_id": selected, "pinned_id": pin, "scheduling": list.AgyScheduling.defaults()})
 }
 
 // agyUsageScript asks the CLI for the account's own quota. The CLI reads the
@@ -208,6 +209,9 @@ func (s *Server) readDesktopCLIUsage(parent context.Context, id string) (json.Ra
 	}
 	ctx, cancel := context.WithTimeout(parent, 45*time.Second)
 	defer cancel()
+	probeCtx, stopProbe := context.WithTimeout(ctx, 5*time.Second)
+	_, states, _ := s.desktopCLIStates(probeCtx, []string{id})
+	stopProbe()
 	script := `real="$HOME"
 ` + agyUsageScript(id)
 	if owner := list.desktopRouteAccount(id); owner != nil {
@@ -234,7 +238,11 @@ func (s *Server) readDesktopCLIUsage(parent context.Context, id string) (json.Ra
 		return nil, errors.New("额度数据无法解析")
 	}
 	result["observed_at"] = time.Now().Unix()
-	if err := writePrivate(filepath.Join(s.profile, "agy-usage-"+id+".json"), result); err != nil {
+	// The scheduler must not apply a previous login's quota to the same HOME.
+	result["cli_account_email"] = states[id].Email
+	err = writePrivate(filepath.Join(s.profile, "agy-usage-"+id+".json"), result)
+	delete(result, "cli_account_email")
+	if err != nil {
 		return nil, err
 	}
 	return json.Marshal(result)
@@ -251,7 +259,9 @@ func (s *Server) desktopCLIDefault(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	if !list.hasDesktop(id) {
+	if id == "auto" {
+		id = ""
+	} else if !list.hasDesktop(id) {
 		http.NotFound(w, r)
 		return
 	}
@@ -259,7 +269,8 @@ func (s *Server) desktopCLIDefault(w http.ResponseWriter, r *http.Request) {
 		requestError(w, err)
 		return
 	}
-	jsonReply(w, map[string]string{"selected_id": id})
+	pin, selected := s.agySelectionStatus(list)
+	jsonReply(w, map[string]string{"selected_id": selected, "pinned_id": pin})
 }
 
 // cliHomeInstance maps a CLI account to the desktop instance whose profile

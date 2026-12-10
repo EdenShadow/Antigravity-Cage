@@ -32,15 +32,19 @@ func TestDesktopCallbackFocusAfterHandoff(t *testing.T) {
 		} {
 			t.Run(identity+"/"+tc.name, func(t *testing.T) {
 				dir := t.TempDir()
-				type request struct{ Path, Auth, URL, Login string }
+				type request struct {
+					Path, Auth, URL, Login string
+					Incognito              bool
+				}
 				requests := make(chan request, 2)
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					var body struct {
-						URL   string `json:"url"`
-						Login string `json:"login"`
+						URL       string `json:"url"`
+						Login     string `json:"login"`
+						Incognito bool   `json:"incognito"`
 					}
 					_ = json.NewDecoder(r.Body).Decode(&body)
-					requests <- request{r.URL.Path, r.Header.Get("Authorization"), body.URL, body.Login}
+					requests <- request{r.URL.Path, r.Header.Get("Authorization"), body.URL, body.Login, body.Incognito}
 					w.Write([]byte(`{"ok":true}`))
 				}))
 				defer server.Close()
@@ -94,7 +98,7 @@ func TestDesktopCallbackFocusAfterHandoff(t *testing.T) {
 					if tc.path == "/new" || tc.path == "/login-open" {
 						wantURL = tc.url
 					}
-					if r.Path != tc.path || r.Auth != "Bearer test-only" || r.URL != wantURL || r.Login != tc.login {
+					if r.Path != tc.path || r.Auth != "Bearer test-only" || r.URL != wantURL || r.Login != tc.login || r.Incognito != (tc.path == "/new") {
 						t.Fatalf("unexpected request: %+v", r)
 					}
 				default:

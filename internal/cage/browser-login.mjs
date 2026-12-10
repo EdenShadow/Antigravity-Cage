@@ -73,7 +73,7 @@ export class LoginBrowser {
       this.targets.set(raw.targetId, entry);
       entry.targets.add(raw.targetId);
     }
-    if (entry?.external) return { ...raw, routeScoped: true };
+    if (entry?.external) return { ...raw, routeScoped: true, incognito: entry.private };
     let origin = "about:blank";
     try {
       const url = new URL(raw.url);

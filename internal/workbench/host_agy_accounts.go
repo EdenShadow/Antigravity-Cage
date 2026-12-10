@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -155,6 +156,9 @@ func (s *Server) cliAgyAccountCommand(ctx context.Context, c *hostCLIConn, in ho
 		if err = s.saveAgyAccount(ctx, instance); err != nil {
 			return err
 		}
+		if instance == "" {
+			return c.event(hostCLIEvent{Type: "exit", Message: "已取消固定的 Antigravity 账号，新会话按当前分配策略启动。"})
+		}
 		return c.event(hostCLIEvent{Type: "exit", Message: "Antigravity CLI 默认账号已保存；新任务使用该账号及其代理。"})
 	}
 	if action == "usage-account" || action == "proxy-account" {
@@ -256,10 +260,7 @@ func (s *Server) cliAgyAccountCommand(ctx context.Context, c *hostCLIConn, in ho
 		}
 		return c.event(hostCLIEvent{Type: "exit", Message: "账号名称已保存。"})
 	}
-	pin, err := s.selectedAgyInstance(list)
-	if err != nil {
-		pin = ""
-	}
+	_, selectedID := s.agySelectionStatus(list)
 	var b strings.Builder
 	if action == "account-status" {
 		fmt.Fprintf(&b, "已登记 Antigravity 账号：%d\n", len(list.agyEntries()))
@@ -275,8 +276,11 @@ func (s *Server) cliAgyAccountCommand(ctx context.Context, c *hostCLIConn, in ho
 			if proxy == "" {
 				proxy = "环境出口"
 			}
-			if e.ID == pin {
+			if e.ID == selectedID {
 				selected = "[CLI]"
+			}
+			if slices.Contains(list.AgyScheduling.Enabled, e.ID) {
+				selected = strings.TrimSpace(selected + " [调度]")
 			}
 			fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\n", number, e.ID, e.Label, proxy, selected)
 		}

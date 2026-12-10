@@ -408,7 +408,7 @@ func (s *Server) createTerminalLocked(input terminalRequest) (*terminalSession, 
 	// A command-line terminal runs in the chosen account's own home, which is
 	// the profile its Desktop already uses. The default account keeps the
 	// environment home so an existing sign-in stays valid.
-	if input.Kind == "agy" && input.ClaudeAccountID != "" {
+	if input.Kind == "agy" && input.ClaudeAccountID != "" && input.ClaudeAccountID != "auto" {
 		if !validDesktopInstance(input.ClaudeAccountID) {
 			return nil, errors.New("账号 ID 无效")
 		}
@@ -520,6 +520,7 @@ func (s *Server) createTerminalLocked(input terminalRequest) (*terminalSession, 
 	// one: the account is resolved through the registry and its Desktop profile
 	// supplies the home the CLI reads its credential from. The default account
 	// keeps the environment home so an existing sign-in stays valid.
+	autoAgy := input.Kind == "agy" && strings.TrimSpace(command) == "agy" && (input.ClaudeAccountID == "" || input.ClaudeAccountID == "auto")
 	if input.Kind == "agy" || input.Kind == "agy-login" {
 		s.claudeAccounts.mu.Lock()
 		list, loadErr := s.loadClaudeAccounts()
@@ -530,6 +531,8 @@ func (s *Server) createTerminalLocked(input terminalRequest) (*terminalSession, 
 		instance := ""
 		if input.ClaudeAccountID != "" && input.ClaudeAccountID != "auto" && input.ClaudeAccountID != "login" {
 			instance, err = resolveAgyAccount(list, input.ClaudeAccountID)
+		} else if autoAgy {
+			instance, err = s.selectNewAgyAccount(s.lifetimeContext(), list)
 		} else {
 			instance, err = s.selectedAgyInstance(list)
 		}
@@ -571,6 +574,9 @@ func (s *Server) createTerminalLocked(input terminalRequest) (*terminalSession, 
 	session, err := s.terminals.startReplacing(input, cmd, workspace, input.Kind, selection, finished, func() (terminalPTY, error) { return startTerminal(cmd, 100, 30) })
 	if input.requestContext != nil {
 		s.account.mu.Unlock()
+	}
+	if err == nil && autoAgy {
+		s.noteAgySelection(selection.GuestID)
 	}
 	if err == nil && ordinaryShell {
 		s.refreshShellLoginWatch()
@@ -812,16 +818,16 @@ func managedAgyTerminalScript(workspace, command, instance string, login bool) s
 			shellescape.Quote(command) + " bash -lic " +
 			shellescape.Quote(`eval "$CAGE_TERMINAL_COMMAND"; unset CAGE_TERMINAL_COMMAND; exec bash -i`)
 	}
-	// $HOME here is the guest home, expanded before the child gets the account
-	// home, so PATH keeps the installed CLI reachable.
 	prefix := `h=` + home + `; mkdir -p "$h"; `
 	if login {
 		return prefix + `cd "$h" && exec env HOME="$h" TERM=xterm-256color COLORTERM=truecolor agy login --no-browser`
 	}
+	// Capture the guest's bin directory before setting the account home. Add
+	// it after bash reads /etc/profile, which can replace the inherited PATH.
+	body := `export PATH="$CAGE_AGY_BIN_DIR:$PATH"; unset CAGE_AGY_BIN_DIR; eval "$CAGE_TERMINAL_COMMAND"; unset CAGE_TERMINAL_COMMAND; exec bash -i`
 	return prefix + "cd " + shellescape.Quote(workspace) +
-		` && exec env HOME="$h" PATH="$HOME/.local/bin:$PATH" TERM=xterm-256color COLORTERM=truecolor CAGE_WORKBENCH=1 CAGE_TERMINAL_COMMAND=` +
-		shellescape.Quote(command) + " bash -lic " +
-		shellescape.Quote(`eval "$CAGE_TERMINAL_COMMAND"; unset CAGE_TERMINAL_COMMAND; exec bash -i`)
+		` && exec env HOME="$h" CAGE_AGY_BIN_DIR="$HOME/.local/bin" TERM=xterm-256color COLORTERM=truecolor CAGE_WORKBENCH=1 CAGE_TERMINAL_COMMAND=` +
+		shellescape.Quote(command) + " bash -lic " + shellescape.Quote(body)
 }
 
 // The saved command is interpreted only by the guest's interactive shell.

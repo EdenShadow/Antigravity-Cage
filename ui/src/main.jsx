@@ -697,7 +697,7 @@ function App() {
   };
   const openBrowserPage = async (
     url = settings?.browser_home_url || "https://www.bing.com/",
-    incognito = Boolean(current?.incognito),
+    incognito = true,
   ) => {
     setTailnetLogin(null);
     browserDismissed.current = false;
@@ -713,7 +713,7 @@ function App() {
               ...list,
               {
                 id: result.id,
-                incognito,
+                incognito: result.incognito ?? incognito,
                 kind: "web",
                 url,
                 title: "新标签页",
@@ -745,12 +745,9 @@ function App() {
   };
   const openSettingsPageResult = result => result.id ? showBrowserResult(result) : openBrowserPage(result.url, false);
   const openBrowser = () => {
-    const tab =
-      tabs.find(
-        (t) => t.id === lastBrowserTab.current && t.kind !== "terminal",
-      ) ||
-      tabs.find((t) => t.id === browser.active && t.kind !== "terminal") ||
-      tabs.find((t) => t.kind !== "terminal");
+    const privatePages = tabs.filter(tab => tab.kind === "web" && tab.incognito && !tab.login);
+    const tab = privatePages.find(tab => tab.id === lastBrowserTab.current) ||
+      privatePages.find(tab => tab.id === browser.active) || privatePages[0];
     return tab ? select(tab.id) : newPage();
   };
   const newTerminal = (path = workspace, anchor = terminalTrigger.current) => {
@@ -1445,7 +1442,7 @@ function App() {
         return;
       }
       if (k === "t" && !event.shiftKey) handle = newPage;
-      if (k === "n" && event.shiftKey) handle = () => openBrowserPage(undefined, true);
+      if (k === "n" && event.shiftKey) handle = newPage;
       if (k === "d") handle = () => document.dispatchEvent(new Event("cage-add-favorite"));
       if ((isMac && k === "y" && !event.shiftKey) || (!isMac && k === "h" && !event.shiftKey))
         handle = () => document.dispatchEvent(new Event("cage-show-history"));
@@ -1788,7 +1785,7 @@ function App() {
     forward={tab.kind !== "browser-settings" && (browser.split?.history?.[tab.id]?.forward ?? (tab.id === browser.active && browser.forward))}
     action={action} onSelect={select} onClose={closeTab} onRename={renameTab} onPin={pinTab} onReorder={reorder}
     onNew={newPage} onNavigate={address => navigate(tab.id, address)} onOpen={openBrowserPage}
-    onNewPrivate={() => openBrowserPage(undefined, true)} onNewRegular={() => openBrowserPage(undefined, false)}
+    onNewPrivate={newPage} onNewRegular={() => openBrowserPage(undefined, false)}
     onSettings={openBrowserSettings}
     onReload={() => tab.kind === "browser-settings" ? setBrowserSettingsRevision(value => value + 1) : action("/browser/reload", { id: tab.id })}
     onCloseBrowser={!dualBrowser || tab.id === rightId ? closeBrowser : undefined}
@@ -2116,11 +2113,11 @@ function App() {
                   onStatus={notify} onFallback={(text, message) => setTransfer({ text, message })} onConfirm={confirm} onDetails={() => setDetails(true)}
                   onProjectOpened={async () => { await refreshSettings(); await refreshStatus.current?.(); }} />
                 : managementPage === "plugin-view" ? <PluginView key={`${currentClient.connection_id || "local"}:${pluginView}`} plugin={openPage?.plugin || pluginView.split("/")[0]} view={openPage?.view || { id: pluginView.split("/")[1] || "" }}
-                  onConfirm={confirm} onNotify={notify} onOpenUrl={async url => Boolean(await openBrowserPage(url, false))} />
+                  onConfirm={confirm} onNotify={notify} onOpenUrl={async url => Boolean(await openBrowserPage(url))} />
                 : managementPage === "plugins" ? pluginPage && <HostPluginsPanel model={hostPlugins} page={pluginPage} onPage={openPluginPage} status={status} onConfirm={confirm} /> : managementPage === "tailscale" ? <TailscalePanel status={status}
-                  onOpenBrowser={async url => Boolean(await openBrowserPage(url, false))}
+                  onOpenBrowser={async url => Boolean(await openBrowserPage(url))}
                   onOpenLogin={async (value) => {
-                    const tab = await openBrowserPage(value.auth_url, false);
+                    const tab = await openBrowserPage(value.auth_url);
                     if (tab?.id) setTailnetLogin({ tabId: tab.id, returnID: value.return_id });
                     return Boolean(tab?.id);
                   }}
@@ -2525,7 +2522,7 @@ function App() {
             onClose={() => closeFloatingPluginView(page.key)}
             onConfirm={confirm}
             onNotify={notify}
-            onOpenUrl={async url => Boolean(await openBrowserPage(url, false))}
+            onOpenUrl={async url => Boolean(await openBrowserPage(url))}
           />
         ))}
       </div>

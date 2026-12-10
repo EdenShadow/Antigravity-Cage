@@ -1,7 +1,7 @@
 import React, {useCallback, useEffect, useRef, useState} from "react";
-import {Check, Clock3, Globe2, Monitor, Pencil, Plus, RefreshCw, SlidersHorizontal, Terminal, Trash2} from "lucide-react";
+import {Check, Clock3, Download, Globe2, Monitor, Pencil, Plus, RefreshCw, SlidersHorizontal, Terminal, Trash2} from "lucide-react";
 import {InlineSelect} from "./inline-select";
-import {api} from "./api";
+import {api, native, nativeAvailable} from "./api";
 import {useTranslation} from "./interface-language.mjs";
 import logo from "./logo.png";
 import {quotaGroups, quotaResetLabel} from "./antigravity-quota.mjs";
@@ -88,11 +88,15 @@ export function AntigravityAccountsPanel({ model, running, environmentBusy, onRe
   const [error, setError] = useState("");
   const [rowErrors, setRowErrors] = useState({});
   const [settings, setSettings] = useState({});
+  const [showScheduling, setShowScheduling] = useState(false);
   const [cli, setCli] = useState(null);
   const [usage, setUsage] = useState({});
   const [usageBusy, setUsageBusy] = useState("");
+  const [exporting, setExporting] = useState("");
+  const [notice, setNotice] = useState("");
   const [now, setNow] = useState(Date.now);
   const mutation = useRef(false);
+  const cliVersion = useRef(0);
   const { refresh } = model;
   const rows = model.catalog?.instances || [];
   const ids = rows.map(row => row.id).join(",");
@@ -101,9 +105,10 @@ export function AntigravityAccountsPanel({ model, running, environmentBusy, onRe
     if (!running) { setCli(null); return; }
     const controller = new AbortController();
     const load = async () => {
+      const version = cliVersion.current;
       try {
         const value = await api("/desktop-instances/cli", undefined, undefined, {}, { signal: controller.signal });
-        if (!controller.signal.aborted) {
+        if (!controller.signal.aborted && version === cliVersion.current) {
           setCli(value);
           setUsage(current => ({ ...value.usage, ...current }));
         }
@@ -119,6 +124,9 @@ export function AntigravityAccountsPanel({ model, running, environmentBusy, onRe
     return () => clearInterval(interval);
   }, []);
   const busy = saving || environmentBusy || Boolean(model.pending);
+  const mode = cli?.scheduling?.mode || "balanced";
+  const enabled = cli?.scheduling?.enabled || [];
+  const schedulingLabel = mode === "sequential" ? tr("按列表顺序优先") : tr("均衡分配");
   const readUsage = async (row) => {
     setRowErrors(current => ({ ...current, [row.id]: "" }));
     try {
@@ -133,16 +141,57 @@ export function AntigravityAccountsPanel({ model, running, environmentBusy, onRe
     try { for (const row of rowsToRead) { setUsageBusy(row.id); await readUsage(row); } }
     finally { setUsageBusy(""); mutation.current = false; }
   }
+  // The account's CLI home holds the OAuth grant; the server reads it and the
+  // desktop shell writes it through a save panel, so no secret enters the DOM.
+  async function exportCredential(row) {
+    if (exporting) return;
+    setNotice("");
+    setRowErrors(current => ({ ...current, [row.id]: "" }));
+    setExporting(row.id);
+    try {
+      const value = await api("/desktop-instances/" + row.id + "/cli-credential");
+      const text = JSON.stringify(value.credential, null, 2) + "\n";
+      const filename = value.filename || "antigravity-credential.json";
+      if (nativeAvailable()) {
+        if (await native("saveJSONFile", { text, filename })) setNotice(tr("已保存") + " " + filename);
+      } else {
+        const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+        const link = document.createElement("a");
+        link.href = url; link.download = filename; link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setNotice(tr("已保存") + " " + filename);
+      }
+    } catch (e) {
+      setRowErrors(current => ({ ...current, [row.id]: e.message }));
+    } finally {
+      setExporting("");
+    }
+  }
   async function update(row, action, body) {
     if (mutation.current) return;
     mutation.current = true;
+    if (action === "cli-default") cliVersion.current++;
     setSaving(true); setRowErrors(current => ({ ...current, [row.id]: "" }));
     try {
       const value = await api("/desktop-instances/" + row.id + "/" + action, body);
-      if (action === "cli-default") setCli(current => ({ ...current, selected_id: value.selected_id }));
+      if (action === "cli-default") setCli(current => ({ ...current, ...value }));
       else await refresh();
     } catch (e) { setRowErrors(current => ({ ...current, [row.id]: e.message })); }
-    finally { setSaving(false); mutation.current = false; }
+    finally {
+      if (action === "cli-default") cliVersion.current++;
+      setSaving(false); mutation.current = false;
+    }
+  }
+  async function updateScheduling(body) {
+    if (mutation.current) return;
+    mutation.current = true;
+    cliVersion.current++;
+    setSaving(true); setError("");
+    try {
+      const value = await api("/desktop-instances/cli-scheduling", body);
+      setCli(current => ({ ...current, ...value }));
+    } catch (e) { setError(e.message); }
+    finally { cliVersion.current++; setSaving(false); mutation.current = false; }
   }
   async function add(event) {
     event.preventDefault();
@@ -162,12 +211,27 @@ export function AntigravityAccountsPanel({ model, running, environmentBusy, onRe
   return <section className="claude-profiles agy-profiles" aria-label={tr("Antigravity 账号管理")}>
     <div className="claude-toolbar">
       <div className="claude-toolbar-title"><h4>{tr("账号列表")}<span>{rows.length}</span></h4>
-        <span className="claude-toolbar-status">{tr("{0} 个运行中", rows.filter(row => row.running).length)}</span></div>
+        <span className="claude-toolbar-status">{tr("{0} 个运行中", rows.filter(row => row.running).length)} · {rows.filter(row => enabled.includes(row.id)).length} {tr("个启用调度")}</span></div>
       <div className="claude-toolbar-actions">
+        <button aria-expanded={showScheduling} aria-controls="agy-scheduling" onClick={() => setShowScheduling(open => !open)}><SlidersHorizontal size={14}/>{schedulingLabel}</button>
         <button disabled={!running || busy || !!usageBusy || !rows.length} onClick={() => query(rows)}><RefreshCw size={14} className={usageBusy ? "agy-spinning" : ""}/>{tr("刷新额度")}</button>
         <button className="primary" disabled={busy || !!usageBusy || model.catalog?.supported === false} onClick={() => setAdding(!adding)} aria-expanded={adding}><Plus size={15}/>{tr("添加账号")}</button>
       </div>
     </div>
+    {showScheduling && <div id="agy-scheduling" className="agy-scheduling">
+      <label>{tr("新会话分配")}
+        <InlineSelect aria-label={tr("新会话分配")} value={mode} disabled={!running || !cli || busy || !!usageBusy}
+          onValueChange={value => updateScheduling({ mode: value })}>
+          <option value="balanced">{tr("均衡分配")}</option>
+          <option value="sequential">{tr("按列表顺序优先")}</option>
+        </InlineSelect>
+      </label>
+      <div>
+        {cli?.pinned_id && <button className="quiet-button" disabled={busy || !!usageBusy || !running}
+          onClick={() => update({ id: "auto" }, "cli-default", {})}>{tr("自动选择账号")}</button>}
+        {rowErrors.auto && <p className="account-error" role="alert">{rowErrors.auto}</p>}
+      </div>
+    </div>}
     {adding && <form className="claude-add-form agy-add-form" onSubmit={add}>
       <label>{tr("账号备注")}<input autoFocus maxLength={100} value={label} onChange={e => setLabel(e.target.value)} placeholder={tr("例如：工作账号")}/></label>
       <label>{tr("账号出口")}<AccountProxySelect sources={proxySources} value={node} onChange={setNode} disabled={saving}/></label>
@@ -176,6 +240,7 @@ export function AntigravityAccountsPanel({ model, running, environmentBusy, onRe
         <button type="button" disabled={saving} onClick={() => setAdding(false)}>{tr("取消")}</button></div>
     </form>}
     {error && <p className="account-error" role="alert">{error}</p>}
+    {notice && <p className="agy-form-help" role="status">{notice}</p>}
     {!running && <p className="claude-profile-note">{tr("启动 Cage 环境后即可登录账号、打开 CLI 和查询额度。")}</p>}
     <div className="claude-profile-list" role="region" aria-label={tr("账号列表")}>
       {model.catalog === null && <p className="claude-profile-note">{tr("正在读取账号…")}</p>}
@@ -205,6 +270,12 @@ export function AntigravityAccountsPanel({ model, running, environmentBusy, onRe
           </div>
           <div className="agy-profile-route"><Globe2 size={12}/><span>{sourceNode?.name || (row.proxy_node_id ? tr("节点已不可用") : tr("跟随环境出口"))}</span></div>
           <p className="claude-profile-command"><span>{tr("终端")}</span><code>cage account run {selector}</code></p>
+          <label className="agy-scheduling-switch">
+            <input type="checkbox" role="switch" aria-label={`${state?.email || row.label} ${tr("参与自动分配")}`}
+              checked={enabled.includes(row.id)} disabled={!running || !cli || busy || !!usageBusy || (!state?.signed_in && !enabled.includes(row.id))}
+              onChange={event => updateScheduling({ id: row.id, enabled: event.target.checked })}/>
+            {tr("参与自动分配")}
+          </label>
           <AccountQuota payload={usage[row.id]} now={now} loading={usageBusy === row.id}/>
           {settings[row.id] && <div className="agy-profile-settings">
             <label className="claude-config-field">{tr("账号出口")}<AccountProxySelect sources={proxySources} value={row.proxy_node_id}
@@ -216,6 +287,8 @@ export function AntigravityAccountsPanel({ model, running, environmentBusy, onRe
           <div className="claude-profile-actions">
             {onOpenCLI && <button className="quiet-button" disabled={!running || busy} onClick={() => onOpenCLI(row)}><Terminal size={14}/>{tr("打开命令行")}</button>}
             {onLoginCLI && <button className="quiet-button" disabled={!running || busy} onClick={() => onLoginCLI(row)}>{state?.signed_in ? tr("重新授权 CLI") : tr("授权 CLI")}</button>}
+            <button className="quiet-button" disabled={!running || busy || !!exporting || !state?.signed_in} aria-busy={exporting === row.id}
+              title={tr("导出登录 JSON")} onClick={() => exportCredential(row)}><Download size={14}/>{tr("导出登录 JSON")}</button>
             <button className="quiet-button" disabled={!running || busy} onClick={() => model.act(row,"start")}><Monitor size={14}/>{tr("打开 Desktop")}</button>
             <button className={`quiet-button claude-config-toggle ${settings[row.id] ? "open" : ""}`} aria-expanded={!!settings[row.id]} onClick={() => setSettings(current => ({...current,[row.id]:!current[row.id]}))}><SlidersHorizontal size={14}/>{tr("设置")}</button>
             {row.running && <button className="quiet-button" disabled={busy} onClick={e => row.id === "default" ? onStopDefault(e.currentTarget) : model.act(row,"stop",false,false,e.currentTarget)}>{tr("关闭实例")}</button>}

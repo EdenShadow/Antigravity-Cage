@@ -636,6 +636,52 @@ func TestHostAgyExecutionUsesSelectedHOMEAndArguments(t *testing.T) {
 	}
 }
 
+func TestAgyAllocatorUsesRegistryOrderAndRealProfileStatus(t *testing.T) {
+	s := testServer(t)
+	home := t.TempDir()
+	bin := filepath.Join(home, ".local/bin")
+	if err := os.MkdirAll(bin, 0700); err != nil {
+		t.Fatal(err)
+	}
+	first, second, signedOut := strings.Repeat("b", 24), strings.Repeat("a", 24), strings.Repeat("c", 24)
+	stub := `#!/bin/sh
+case "$HOME" in
+  */` + signedOut + `/home) exit 1;;
+esac
+printf 'Signed in as fixture@example.test (Google OAuth).\n'
+`
+	if err := os.WriteFile(filepath.Join(bin, "agy"), []byte(stub), 0700); err != nil {
+		t.Fatal(err)
+	}
+	list := claudeAccountList{Accounts: []claudeAccount{}, GoogleProfiles: []claudeAccount{
+		{ID: signedOut, Number: 1, Label: "signed out", DesktopInstanceID: signedOut},
+		{ID: first, Number: 2, Label: "first", DesktopInstanceID: first},
+		{ID: second, Number: 3, Label: "second", DesktopInstanceID: second},
+	}, AgyScheduling: agyScheduling{Mode: "sequential", Enabled: []string{second, first, signedOut}}}
+	mobileTestSSHRewrite(t, s, home, []string{"HOME=" + home, "PATH=/usr/bin:/bin"}, func(command string) string { return command })
+	assertSelected := func(want string) {
+		t.Helper()
+		if id, err := s.selectNewAgyAccount(t.Context(), list); err != nil || id != want {
+			t.Fatalf("selected %q, want %q (%v)", id, want, err)
+		}
+	}
+	assertSelected(first)
+	s.registerCLIUse(&hostCLIUse{agy: true, profile: first, cancel: func() {}})
+	list.AgyScheduling.Mode = "balanced"
+	assertSelected(second)
+	list.AgyScheduling.Mode = "sequential"
+	quota := map[string]any{"cli_account_email": "fixture@example.test", "observed_at": time.Now().Unix(), "groups": []any{map[string]any{"buckets": []any{map[string]any{"remaining_fraction": 0}}}}}
+	if err := writePrivate(filepath.Join(s.profile, "agy-usage-"+first+".json"), quota); err != nil {
+		t.Fatal(err)
+	}
+	assertSelected(second)
+	epoch, _ := s.account.access()
+	if err := s.saveAgyAccount(context.WithValue(t.Context(), accountEpochKey{}, epoch), first); err != nil {
+		t.Fatal(err)
+	}
+	assertSelected(first)
+}
+
 func TestAgyQuotaReadsProfileAndRejectsUnknownOrUnusableRoute(t *testing.T) {
 	s := testServer(t)
 	markTestVMRunning(t, s)

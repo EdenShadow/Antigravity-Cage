@@ -12,9 +12,20 @@ internal static class Backend
     internal static readonly TimeSpan UpdateStopDeadline = TimeSpan.FromMinutes(9);
 
     public static bool ClientOnly => File.Exists(Path.Combine(AppContext.BaseDirectory, "resources", "client-only"));
-    private static string ConfigPath => Path.GetFullPath(
-        Environment.GetEnvironmentVariable("ANTIGRAVITY_CAGE_CONFIG") is { Length: > 0 } configured
-            ? configured : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude-cage", ClientOnly ? "client" : "", "config.json"));
+    private static string ConfigPath => ResolveConfigPath(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ClientOnly,
+        Environment.GetEnvironmentVariable("ANTIGRAVITY_CAGE_CONFIG"),
+        Environment.GetEnvironmentVariable("CLAUDE_CAGE_CONFIG"));
+
+    internal static string ResolveConfigPath(string home, bool clientOnly, string? configured, string? legacyOverride)
+    {
+        if (!string.IsNullOrEmpty(configured)) return Path.GetFullPath(configured);
+        if (!string.IsNullOrEmpty(legacyOverride)) return Path.GetFullPath(legacyOverride);
+        var folder = clientOnly ? "client" : "";
+        var current = Path.Combine(home, ".antigravity-cage", folder, "config.json");
+        var legacy = Path.Combine(home, ".claude-cage", folder, "config.json");
+        return !File.Exists(current) && File.Exists(legacy) ? legacy : current;
+    }
     public static string Root => Path.GetDirectoryName(ConfigPath)!;
     public static string Executable => Path.Combine(AppContext.BaseDirectory, "resources", "cage.exe");
 

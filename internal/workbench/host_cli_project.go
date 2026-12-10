@@ -18,6 +18,7 @@ type hostCLIUse struct {
 	account     string
 	profile     string
 	changesAuth bool
+	agy         bool
 	workspace   string
 	folders     []string
 	extra       []string

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -556,12 +557,48 @@ func TestAgyTerminalScriptScopesTheAccountHome(t *testing.T) {
 		`.local/share/desktop-profiles/0a1b2c3d4e5f60718293a4b5/home`,
 		`mkdir -p "$h"`,
 		`HOME="$h"`,
-		`PATH="$HOME/.local/bin:$PATH"`,
+		`CAGE_AGY_BIN_DIR="$HOME/.local/bin"`,
 		`CAGE_TERMINAL_COMMAND=agy`,
 		`cd /home/cage/project`,
 	} {
 		if !strings.Contains(script, want) {
 			t.Fatalf("script missing %q: %s", want, script)
+		}
+	}
+}
+
+func TestAgyTerminalFindsCLIWhenLoginShellResetsPath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires Unix Bash startup files")
+	}
+	home := t.TempDir()
+	workspace := t.TempDir()
+	instance := "0a1b2c3d4e5f60718293a4b5"
+	profile := filepath.Join(home, ".local", "share", "desktop-profiles", instance, "home")
+	bin := filepath.Join(home, ".local", "bin")
+	for _, dir := range []string{profile, bin} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(profile, ".bash_profile"), []byte("export PATH=/usr/bin:/bin\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	stub := "#!/bin/sh\nprintf 'ran %s from %s with home %s\\n' \"$1\" \"$(pwd)\" \"$HOME\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "agy"), []byte(stub), 0700); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", managedAgyTerminalScript(workspace, "agy startup", instance, false))
+	cmd.Env = append(os.Environ(), "HOME="+home)
+	cmd.Stdin = strings.NewReader("agy manual\nexit\n")
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("terminal failed: %v\n%s", err, output)
+	}
+	for _, invocation := range []string{"startup", "manual"} {
+		want := fmt.Sprintf("ran %s from %s with home %s", invocation, workspace, profile)
+		if !strings.Contains(string(output), want) {
+			t.Fatalf("terminal did not print %q:\n%s", want, output)
 		}
 	}
 }

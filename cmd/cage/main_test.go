@@ -111,13 +111,13 @@ func TestStatelessCommandsNeedNoProfile(t *testing.T) {
 		wantStdout string
 		wantStderr string
 	}{
-		{name: "help", args: []string{"help"}, wantStdout: "Claude Cage"},
+		{name: "help", args: []string{"help"}, wantStdout: "Antigravity Cage"},
 		{name: "bare command", wantStdout: "cage <name> [args...]"},
 		{name: "implicit print", args: []string{"-p", "hello"}, wantCode: 2, wantStderr: "cage claude"},
 		{name: "implicit multiword prompt", args: []string{"review my changes"}, wantCode: 2, wantStderr: "cage claude"},
 		{name: "empty account name", args: []string{"", "hello"}, wantCode: 2, wantStderr: "cage claude"},
 		{name: "reserved auto", args: []string{"auto", "--help"}, wantCode: 2, wantStderr: "cage <名称>"},
-		{name: "short help", args: []string{"-h"}, wantStdout: "Claude Cage"},
+		{name: "short help", args: []string{"-h"}, wantStdout: "Antigravity Cage"},
 		{name: "version", args: []string{"version"}, wantStdout: version.Version},
 		{name: "long version", args: []string{"--version"}, wantStdout: version.Version},
 		{name: "short version", args: []string{"-V"}, wantStdout: version.Version},
@@ -157,8 +157,10 @@ func TestStatelessCommandsNeedNoProfile(t *testing.T) {
 			if _, err := os.Stat(profileDir); !errors.Is(err, os.ErrNotExist) {
 				t.Errorf("profile directory was created: %v", err)
 			}
-			if _, err := os.Stat(filepath.Join(home, ".claude-cage")); !errors.Is(err, os.ErrNotExist) {
-				t.Errorf("home profile was created")
+			for _, folder := range []string{".antigravity-cage", ".claude-cage"} {
+				if _, err := os.Stat(filepath.Join(home, folder)); !errors.Is(err, os.ErrNotExist) {
+					t.Errorf("home profile was created: %s", folder)
+				}
 			}
 		})
 	}

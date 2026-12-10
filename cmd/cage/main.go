@@ -203,9 +203,20 @@ func run() int {
 		return 0
 	}
 	path := os.Getenv(cage.ConfigEnv)
+	if path == "" && runtime.GOOS == "windows" {
+		path = os.Getenv("CLAUDE_CAGE_CONFIG")
+	}
 	if path == "" {
 		home, _ := os.UserHomeDir()
 		path = filepath.Join(home, ".antigravity-cage", "config.json")
+		if runtime.GOOS == "windows" {
+			if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+				legacy := filepath.Join(home, ".claude-cage", "config.json")
+				if info, err := os.Stat(legacy); err == nil && info.Mode().IsRegular() {
+					path = legacy
+				}
+			}
+		}
 	}
 	path, err = filepath.Abs(path)
 	if err != nil {

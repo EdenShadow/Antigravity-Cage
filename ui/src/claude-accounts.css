@@ -622,6 +622,10 @@
 .agy-add-form .agy-form-help, .agy-form-actions { grid-column: 1 / -1; }
 .agy-form-actions { display: flex; gap: 8px; }
 .agy-form-actions button { width: auto; min-height: 34px; padding: 6px 14px; font-size: 0.86rem; }
+.agy-scheduling { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 20px; padding: 14px 16px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 12px; }
+.agy-scheduling > label { display: grid; gap: 6px; flex: 0 1 230px; min-width: 0; font-size: 0.86rem; }
+.agy-scheduling > div { flex: 1 1 220px; }
+.agy-scheduling-switch { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--muted); font-size: 0.79rem; }
 .agy-profile { padding: 18px 19px 12px; margin-bottom: 14px; }
 .agy-profile .claude-profile-heading { gap: 12px; }
 .agy-profile .claude-profile-name { flex-wrap: wrap; gap: 5px 8px; }

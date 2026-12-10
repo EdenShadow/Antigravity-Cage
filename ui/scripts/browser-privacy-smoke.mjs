@@ -20,18 +20,24 @@ try {
     { name: 'fixture-session', value: 'fixture-only-value', domain: 'localhost', path: '/', httpOnly: true },
     { name: 'unrelated', value: 'fixture-other', domain: 'other.test', path: '/' },
   ] });
-  workbench = await createWorkbench({ browserRequest: async (route, path, body) => {
-    if (path === '/browser/resize') return route.fulfill({ json: { ok: true } });
-    if (path === '/browser/cookies' && failCookies) return route.fulfill({ status: 502, contentType: 'text/plain; charset=utf-8', body: '测试：Cookie 服务暂时不可用' });
-    try { return await route.fulfill({ json: await controller.api(path.replace('/browser', ''), body ?? undefined) }); }
-    catch (error) { return route.fulfill({ status: 400, contentType: 'text/plain; charset=utf-8', body: error.message }); }
-  } });
+  workbench = await createWorkbench({
+    beforeNavigate(_page, state) {
+      state.status.ready = state.status.vm_running = true;
+      state.settings.browser_home_url = controller.origin + '/ui-home';
+    },
+    browserRequest: async (route, path, body) => {
+      if (path === '/browser/resize') return route.fulfill({ json: { ok: true } });
+      if (path === '/browser/cookies' && failCookies) return route.fulfill({ status: 502, contentType: 'text/plain; charset=utf-8', body: '测试：Cookie 服务暂时不可用' });
+      try { return await route.fulfill({ json: await controller.api(path.replace('/browser', ''), body ?? undefined) }); }
+      catch (error) { return route.fulfill({ status: 400, contentType: 'text/plain; charset=utf-8', body: error.message }); }
+    },
+  });
   const { page, errors } = workbench;
   page.setDefaultTimeout(10000);
-  workbench.state.settings.browser_home_url = controller.origin + '/ui-home';
-  await page.getByRole('button', { name: '启动 Cage 环境', exact: true }).click();
   await page.getByRole('heading', { name: 'Cage 环境已就绪', exact: true }).waitFor();
   await page.getByRole('button', { name: '打开浏览器', exact: true }).click();
+  await page.getByRole('tab', { name: /无痕 ·/, selected: true }).waitFor();
+  await page.getByRole('button', { name: /^关闭 无痕 ·/ }).click();
   await page.getByRole('tab', { name: 'Privacy fixture', exact: true }).waitFor();
   const menu = page.getByRole('button', { name: '浏览器菜单', exact: true });
   await menu.focus(); await page.keyboard.press('ArrowDown');
@@ -40,9 +46,9 @@ try {
   await page.locator('.browser-private-badge').waitFor();
   assert.equal((await controller.api('/tabs')).tabs.filter(tab => tab.incognito).length, 1);
   await page.getByRole('button', { name: '新建网页', exact: true }).click();
-  await controller.waitFor(async () => (await controller.api('/tabs')).tabs.filter(tab => tab.incognito).length === 2, 'plus inherits private session');
+  await controller.waitFor(async () => (await controller.api('/tabs')).tabs.filter(tab => tab.incognito).length === 2, 'plus opens a private tab');
   await page.screenshot({ path: fileURLToPath(new URL(`private-tabs-${engine}.png`, output)) });
-  checks.push('keyboard menu creates a real private session; tab title, address badge and notice identify privacy; plus inherits private mode');
+  checks.push('browser entry, keyboard menu and plus create real private tabs; tab title, address badge and notice identify privacy');
 
   // Private label edits must remain in memory even after the tab closes.
   const privateTab = page.getByRole('tab', { name: /无痕 ·/ }).last();
