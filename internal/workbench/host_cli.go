@@ -10,7 +10,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -147,11 +146,13 @@ func (s *Server) hostCLI(w http.ResponseWriter, r *http.Request) {
 	_ = ws.SetReadDeadline(time.Time{})
 	c := &hostCLIConn{Conn: ws}
 	switch input.Action {
-	case "run", "run-by-name", "run-agy":
+	case "run", "run-by-name", "run-agy", "run-account":
 		err = s.hostCLIRun(r.Context(), c, input)
 	case "login":
 		err = s.hostCLILogin(r.Context(), c)
-	case "accounts", "account-status", "use-account", "rename-account", "resolve-name":
+	case "agy-accounts", "agy-use-account", "agy-usage-account", "agy-proxy-account", "agy-rename-account":
+		err = s.cliAgyAccountCommand(r.Context(), c, input)
+	case "accounts", "account-status", "use-account", "rename-account", "resolve-name", "usage-account", "proxy-account":
 		err = s.cliAccountCommand(r.Context(), c, input)
 	default:
 		err = errors.New("未知的 Cage 终端操作")
@@ -264,41 +265,48 @@ func (s *Server) hostCLIStart(ctx context.Context, c *hostCLIConn, in hostCLIReq
 	agyDefaults := claudeTerminalCommand(s.preferences) != "claude"
 	s.mu.Unlock()
 	agy := in.Action == "run-agy" || (in.Action == "run-by-name" && agyDefaults)
+	if in.Action == "run-account" || in.Action == "run-by-name" && agyDefaults {
+		roster, err := s.cliAccountRoster()
+		if err != nil {
+			return nil, err
+		}
+		agy = s.agyAccountManagement(roster)
+	}
 	var account claudeSelection
 	var instance string
 	var err error
 	explicit := in.Action == "run-by-name" || in.Account != ""
-	if explicit {
-		list, err := s.cliAccountRoster()
+	if agy {
+		list, loadErr := s.cliAccountRoster()
+		if loadErr != nil {
+			return nil, loadErr
+		}
+		if in.Action == "run-by-name" {
+			instance, err = resolveAgyAccount(list, in.Name)
+			if err == nil && in.Account != "" && in.Account != instance {
+				err = errors.New("这个名称对应的账号已变化，请核对 cage account list 后重试")
+			}
+		} else if in.Account != "" {
+			instance, err = resolveAgyAccount(list, in.Account)
+		} else {
+			instance, err = s.selectedAgyInstance(list)
+		}
 		if err != nil {
 			return nil, err
 		}
-		if in.Action == "run-by-name" && agy {
-			var id string
-			if id, err = list.byCLIName(in.Name); err == nil {
-				if in.Account != "" && in.Account != id {
-					err = errors.New("这个名称对应的账号已变化，请核对 cage account list 后重试")
-				} else if instance = list.cliHomeInstance(id); instance == "" {
-					err = os.ErrNotExist
-				} else {
-					account = claudeSelection{ID: id}
-				}
-			}
-		} else if in.Action == "run-by-name" {
+		account = agySelection(list, instance)
+	} else if explicit {
+		list, loadErr := s.cliAccountRoster()
+		if loadErr != nil {
+			return nil, loadErr
+		}
+		if in.Action == "run-by-name" {
 			account, err = namedCLIAccount(list, in.Name, in.Account)
 		} else {
-			var id string
-			id, err = resolveCLIAccount(list, in.Account)
+			id, resolveErr := resolveCLIAccount(list, in.Account)
+			err = resolveErr
 			if err == nil {
-				if agy {
-					instance = list.cliHomeInstance(id)
-					account = claudeSelection{ID: id}
-					if instance == "" {
-						err = os.ErrNotExist
-					}
-				} else {
-					account, err = list.explicitCodeAccount(id)
-				}
+				account, err = list.explicitCodeAccount(id)
 			}
 		}
 		if err != nil {
@@ -310,7 +318,7 @@ func (s *Server) hostCLIStart(ctx context.Context, c *hostCLIConn, in hostCLIReq
 			return nil, err
 		}
 	}
-	global := cliGlobal(in.Args)
+	global := cliGlobal(in.Args) || agy && len(in.Args) > 0 && (in.Args[0] == "login" || in.Args[0] == "logout" || in.Args[0] == "usage")
 	project, cwd, dir := "", "", ""
 	if !global {
 		if !filepath.IsAbs(in.Directory) {
@@ -327,7 +335,7 @@ func (s *Server) hostCLIStart(ctx context.Context, c *hostCLIConn, in hostCLIReq
 		}
 		_, project = sharedRoot(runProjects{Groups: groups}, dir)
 	}
-	if !explicit && !cliInfo(in.Args) {
+	if !agy && !explicit && !cliInfo(in.Args) {
 		owner := project
 		if owner == "" {
 			owner = dir
@@ -341,7 +349,7 @@ func (s *Server) hostCLIStart(ctx context.Context, c *hostCLIConn, in hostCLIReq
 		}
 	}
 	command, verb := cliWords(in.Args)
-	changeAuth := command == "auth" && (verb == "login" || verb == "logout")
+	changeAuth := command == "auth" && (verb == "login" || verb == "logout") || agy && (command == "login" || command == "logout")
 	use := &hostCLIUse{account: account.ID, changesAuth: changeAuth}
 	if !cliInfo(in.Args) {
 		use.profile = nativeCLIProfile(account)
@@ -407,6 +415,11 @@ func (s *Server) hostCLIStart(ctx context.Context, c *hostCLIConn, in hostCLIReq
 		return nil, err
 	}
 	script := "exec " + shellescape.QuoteCommand(append(prefix, args...))
+	if agy {
+		// Expand the installed binary before changing HOME. Login shells cannot
+		// replace the selected profile with the environment's default identity.
+		script = agyHostCommand(instance, args)
+	}
 	if cwd == "" {
 		script = "cd \"$HOME\" && " + script
 	} else {
@@ -445,7 +458,11 @@ func (s *Server) hostCLIStart(ctx context.Context, c *hostCLIConn, in hostCLIReq
 		if !hostCLISize(cols, rows) {
 			cols, rows = 100, 30
 		}
-		p.session, err = s.terminals.startReplacing(terminalRequest{hostInput: true}, p.cmd, project, "claude", account,
+		kind := "claude"
+		if agy {
+			kind = "agy"
+		}
+		p.session, err = s.terminals.startReplacing(terminalRequest{hostInput: true}, p.cmd, project, kind, account,
 			func() { s.releaseCLIProcess(use) }, func() (terminalPTY, error) { return startTerminal(p.cmd, cols, rows) })
 	} else {
 		p.cmd.Stdout = &hostCLIPipeOutput{conn: c}

@@ -19,6 +19,7 @@ Antigravity Cage 把 **Google Antigravity Desktop** 装进你 Mac 上的一台 D
 ## 笼子里有什么
 
 - **各自登录的桌面。** 在「Antigravity 账号管理」里建两个桌面，分别备注为「工作」和「个人」。在哪个桌面里点 **Continue with Google**，Google 登录页就在哪个桌面的 Firefox 里打开。每个桌面各自保存应用资料、浏览器配置和密钥环，下次打开可以接着用。
+- **CLI 切换账号与独立出口。** `cage account list` 查看账号，`cage account use 2` 切换后用 `cage agy` 启动；`cage account run 1` 可单次指定账号。每个账号可绑定代理，授权、CLI 和额度查询共用该出口。账号卡片按模型显示剩余额度与重置时间。[账号与 CLI 用法](docs/guide/accounts.md#antigravity-账号与-cli-切换)
 - **自己挑选的项目。** 想让 Antigravity 改哪个仓库，就在 Cage 里打开对应的项目文件夹。桌面和终端可以处理共享文件，修改会写回 Mac 上的原文件。
 - **按桌面选择的网络出口。** 默认跟随 Cage 环境的网络设置。如果已经导入代理节点，可以先关闭一个编号桌面，为它选好出口，再重新打开。
 

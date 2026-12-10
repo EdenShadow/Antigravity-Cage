@@ -1,9 +1,10 @@
 import React, {useCallback, useEffect, useRef, useState} from "react";
-import {Pencil, Plus, Trash2} from "lucide-react";
+import {Check, Clock3, Globe2, Monitor, Pencil, Plus, RefreshCw, SlidersHorizontal, Terminal, Trash2} from "lucide-react";
 import {InlineSelect} from "./inline-select";
 import {api} from "./api";
 import {useTranslation} from "./interface-language.mjs";
 import logo from "./logo.png";
+import {quotaGroups, quotaResetLabel} from "./antigravity-quota.mjs";
 import "./claude-accounts.css";
 
 // Ordinary reads never start an upstream usage query.
@@ -41,107 +42,190 @@ export function useClaudeAccounts() {
     scheduling: registry?.scheduling || {mode:"balanced",switch_policy:"ask"}, loginNotice: registry?.login_notice, error, load };
 }
 
-export function AntigravityAccountsPanel({ model, running, environmentBusy, onRename, proxySources, onStopDefault, onOpenCLI, onLoginCLI }) {
+function AccountProxySelect({ sources, value, disabled, onChange, label }) {
+  const tr = useTranslation();
+  const nodes = sources.flatMap(source => source.nodes || []);
+  return <InlineSelect aria-label={label || tr("账号出口")} value={value || ""} disabled={disabled} onValueChange={onChange}>
+    <option value="">{tr("跟随环境出口")}</option>
+    {!!value && !nodes.some(n => n.id === value) && <option value={value} disabled>{tr("节点已不可用")}</option>}
+    {sources.map(source => <optgroup key={source.id} label={source.name}>
+      {(source.nodes || []).map(n => <option key={n.id} value={n.id} disabled={!!n.blocked_reason}>{n.name}</option>)}
+    </optgroup>)}
+  </InlineSelect>;
+}
+
+function AccountQuota({ payload, now, loading }) {
+  const tr = useTranslation();
+  const groups = quotaGroups(payload);
+  const observed = Number.isFinite(payload?.observed_at) && payload.observed_at > 0 ? payload.observed_at * 1000 : null;
+  const stale = observed && now - observed > 15 * 60 * 1000;
+  return <div className="agy-quota" aria-busy={loading}>
+    {!groups.length ? <div className="agy-quota-empty"><span className="agy-empty-track"/>
+      <span>{loading ? tr("正在查询账号额度…") : payload ? tr("该账号暂未返回模型额度") : tr("尚未读取额度")}</span>
+    </div> : groups.map((group, index) => <section className="agy-quota-group" key={`${group.name}-${index}`} aria-label={group.name}>
+      <div className="agy-quota-group-title"><strong>{group.name}</strong><span>{tr("剩余额度")}</span></div>
+      {group.buckets.map(bucket => {
+        const expired = bucket.reset !== null && bucket.reset <= now;
+        const known = bucket.remaining !== null && !expired;
+        return <div className="agy-quota-row" key={bucket.key} data-low={known && bucket.remaining <= 20}>
+          <span className="agy-quota-window">{bucket.window}</span>
+          {known ? <progress value={bucket.remaining} max={100} aria-label={`${group.name} ${bucket.window} ${tr("剩余额度")}`}/> : <span className="agy-empty-track"/>}
+          <strong>{known ? `${bucket.remaining}%` : "—"}</strong>
+          <span className="agy-quota-reset" title={bucket.reset ? new Date(bucket.reset).toLocaleString() : undefined}><Clock3 size={12}/>{quotaResetLabel(bucket.reset, now, tr)}</span>
+        </div>;
+      })}
+    </section>)}
+    {observed && <div className="agy-quota-observed">{stale ? tr("历史读数 ·") : tr("读取于")} <time dateTime={new Date(observed).toISOString()}>{new Date(observed).toLocaleString()}</time></div>}
+  </div>;
+}
+
+export function AntigravityAccountsPanel({ model, running, environmentBusy, onRename, proxySources = [], onStopDefault, onOpenCLI, onLoginCLI }) {
   const tr = useTranslation();
   const [adding, setAdding] = useState(false);
   const [label, setLabel] = useState("");
+  const [node, setNode] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const { refresh } = model;
-  const rows = model.catalog?.instances || [];
-  useEffect(() => { void refresh(true); }, [refresh, running]);
-  // `agy login --status` reads each profile's own HOME, so one account can be
-  // signed in on the command line while another is not.
+  const [rowErrors, setRowErrors] = useState({});
+  const [settings, setSettings] = useState({});
   const [cli, setCli] = useState(null);
   const [usage, setUsage] = useState({});
   const [usageBusy, setUsageBusy] = useState("");
-  // Reading a quota reaches Google, so it happens only when asked for.
+  const [now, setNow] = useState(Date.now);
+  const mutation = useRef(false);
+  const { refresh } = model;
+  const rows = model.catalog?.instances || [];
+  const ids = rows.map(row => row.id).join(",");
+  useEffect(() => { void refresh(true); }, [refresh, running]);
+  useEffect(() => {
+    if (!running) { setCli(null); return; }
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        const value = await api("/desktop-instances/cli", undefined, undefined, {}, { signal: controller.signal });
+        if (!controller.signal.aborted) {
+          setCli(value);
+          setUsage(current => ({ ...value.usage, ...current }));
+        }
+      } catch (e) { if (!controller.signal.aborted) setError(e.message); }
+    };
+    void load();
+    // Status reads local credential files only; quotas are refreshed explicitly.
+    const interval = setInterval(() => { if (!document.hidden) void load(); }, 15000);
+    return () => { controller.abort(); clearInterval(interval); };
+  }, [running, ids]);
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(interval);
+  }, []);
+  const busy = saving || environmentBusy || Boolean(model.pending);
   const readUsage = async (row) => {
-    setUsageBusy(row.id);
-    setError("");
+    setRowErrors(current => ({ ...current, [row.id]: "" }));
     try {
       const value = await api("/desktop-instances/" + row.id + "/cli-usage");
       setUsage(current => ({ ...current, [row.id]: value }));
-    } catch (e) { setError(e.message); }
-    finally { setUsageBusy(""); }
+      setNow(Date.now());
+    } catch (e) { setRowErrors(current => ({ ...current, [row.id]: e.message })); }
   };
-  useEffect(() => {
-    if (!running) { setCli(null); return; }
-    let cancelled = false;
-    api("/desktop-instances/cli")
-      .then(value => { if (!cancelled) setCli(value); })
-      .catch(() => { if (!cancelled) setCli(null); });
-    return () => { cancelled = true; };
-  }, [running, rows.length]);
-  const busy = saving || environmentBusy || Boolean(model.pending);
+  async function query(rowsToRead) {
+    if (mutation.current) return;
+    mutation.current = true;
+    try { for (const row of rowsToRead) { setUsageBusy(row.id); await readUsage(row); } }
+    finally { setUsageBusy(""); mutation.current = false; }
+  }
+  async function update(row, action, body) {
+    if (mutation.current) return;
+    mutation.current = true;
+    setSaving(true); setRowErrors(current => ({ ...current, [row.id]: "" }));
+    try {
+      const value = await api("/desktop-instances/" + row.id + "/" + action, body);
+      if (action === "cli-default") setCli(current => ({ ...current, selected_id: value.selected_id }));
+      else await refresh();
+    } catch (e) { setRowErrors(current => ({ ...current, [row.id]: e.message })); }
+    finally { setSaving(false); mutation.current = false; }
+  }
   async function add(event) {
     event.preventDefault();
-    setSaving(true);
-    setError("");
+    if (mutation.current) return;
+    mutation.current = true;
+    setSaving(true); setError("");
     try {
-      const profile = await api("/desktop-instances", {label: label.trim()});
-      setLabel(""); setAdding(false);
+      // Save the account and proxy together so a failed node never leaves a
+      // half-configured profile or opens authorization through another exit.
+      const profile = await api("/desktop-instances", {label: label.trim(), proxy_node_id: node});
+      setLabel(""); setNode(""); setAdding(false);
       await refresh();
-      if (running) await model.act(profile, "start");
+      if (running && onLoginCLI) await onLoginCLI(profile);
     } catch (e) { setError(e.message); }
-    finally { setSaving(false); }
+    finally { setSaving(false); mutation.current = false; }
   }
-  return <section className="claude-profiles" aria-label={tr("Antigravity 账号管理")}>
+  return <section className="claude-profiles agy-profiles" aria-label={tr("Antigravity 账号管理")}>
     <div className="claude-toolbar">
-      <div className="claude-toolbar-title"><h4>{tr("账号列表")}<span>{rows.length}</span></h4></div>
-      <div className="claude-toolbar-actions"><button className="primary" disabled={busy || model.catalog?.supported === false}
-        onClick={() => setAdding(!adding)} aria-expanded={adding}><Plus size={15}/>{tr("添加账号")}</button></div>
+      <div className="claude-toolbar-title"><h4>{tr("账号列表")}<span>{rows.length}</span></h4>
+        <span className="claude-toolbar-status">{tr("{0} 个运行中", rows.filter(row => row.running).length)}</span></div>
+      <div className="claude-toolbar-actions">
+        <button disabled={!running || busy || !!usageBusy || !rows.length} onClick={() => query(rows)}><RefreshCw size={14} className={usageBusy ? "agy-spinning" : ""}/>{tr("刷新额度")}</button>
+        <button className="primary" disabled={busy || !!usageBusy || model.catalog?.supported === false} onClick={() => setAdding(!adding)} aria-expanded={adding}><Plus size={15}/>{tr("添加账号")}</button>
+      </div>
     </div>
-    {adding && <form className="claude-add-form" onSubmit={add}>
-      <label>{tr("账号备注")}<input autoFocus maxLength={100} value={label} onChange={e=>setLabel(e.target.value)} placeholder="Google 账号"/></label>
-      <button className="primary" disabled={busy}>{running ? tr("打开 Desktop") : tr("保存")}</button>
-      <button type="button" onClick={()=>setAdding(false)}>{tr("取消")}</button>
+    {adding && <form className="claude-add-form agy-add-form" onSubmit={add}>
+      <label>{tr("账号备注")}<input autoFocus maxLength={100} value={label} onChange={e => setLabel(e.target.value)} placeholder={tr("例如：工作账号")}/></label>
+      <label>{tr("账号出口")}<AccountProxySelect sources={proxySources} value={node} onChange={setNode} disabled={saving}/></label>
+      <p className="agy-form-help">{tr("授权、额度查询和 CLI 使用同一账号出口。每个账号独立保存登录资料。")}</p>
+      <div className="agy-form-actions"><button className="primary" disabled={busy}>{saving ? tr("保存中…") : running ? tr("开始授权") : tr("保存账号")}</button>
+        <button type="button" disabled={saving} onClick={() => setAdding(false)}>{tr("取消")}</button></div>
     </form>}
     {error && <p className="account-error" role="alert">{error}</p>}
-    <p className="claude-profile-note">{running ? tr("在对应桌面点击 Continue with Google 登录。每个账号使用自己的应用资料、浏览器和密钥环。") : tr("启动 Cage 环境后即可打开桌面并使用 Google 登录。")}</p>
+    {!running && <p className="claude-profile-note">{tr("启动 Cage 环境后即可登录账号、打开 CLI 和查询额度。")}</p>}
     <div className="claude-profile-list" role="region" aria-label={tr("账号列表")}>
-      {rows.map(row=><article className="claude-profile" key={row.id} aria-label={row.label}>
-        <div className="claude-profile-heading">
-          <span className="claude-profile-avatar"><img src={logo} alt=""/></span>
-          <div className="claude-profile-identity">
-            <div className="claude-profile-name"><strong>{row.label}</strong>
-              <button className="icon-button claude-profile-edit" disabled={busy} aria-label={tr("修改备注")} onClick={()=>onRename(row)}><Pencil size={14}/></button>
+      {model.catalog === null && <p className="claude-profile-note">{tr("正在读取账号…")}</p>}
+      {rows.map(row => {
+        const state = cli?.instances?.[row.id];
+        const selected = cli?.selected_id === row.id;
+        const sourceNode = proxySources.flatMap(s => s.nodes || []).find(n => n.id === row.proxy_node_id);
+        const selector = row.number > 0 ? row.number : row.id;
+        return <article className="claude-profile agy-profile" key={row.id} aria-label={row.label} data-selected={selected}>
+          <div className="claude-profile-heading">
+            <span className="claude-profile-avatar"><img src={logo} alt=""/></span>
+            <div className="claude-profile-identity">
+              <div className="claude-profile-name"><h4>{row.number > 0 && <span className="agy-account-number">#{String(row.number).padStart(2, "0")} </span>}{state?.email || row.label}</h4>
+                {row.running && <span className="claude-profile-active-chip">{tr("运行中")}</span>}
+                <button className="icon-button claude-profile-edit" disabled={busy} aria-label={tr("修改备注")} onClick={() => onRename(row)}><Pencil size={14}/></button>
+              </div>
+              <div className="claude-profile-meta">
+                <span className="claude-status-pill" data-ready={!!state?.signed_in}><Terminal size={11}/>{state?.signed_in ? tr("CLI 已登录") : state?.available === false ? tr("CLI 未安装") : state ? tr("CLI 未登录") : tr("CLI 状态待查询")}</span>
+                <span className="claude-status-pill" data-ready={row.running}><Monitor size={11}/>{row.running ? "Desktop" : tr("Desktop 未启动")}</span>
+                {state?.email && <span className="claude-profile-email">{row.label}</span>}
+              </div>
             </div>
-            <div className="claude-profile-meta">{row.running ? tr("运行中") : tr("未启动")}
-              {(() => {
-                const state = cli?.instances?.[row.id];
-                if (!state) return null;
-                if (!state.available) return <> · {tr("命令行不可用")}</>;
-                return <> · {tr("命令行")} {state.signed_in ? tr("已登录 {0}", state.email) : tr("未登录")}</>;
-              })()}
-            </div>
+            <button className={`agy-default-button ${selected ? "is-selected" : ""}`} disabled={selected || !running || busy || !!usageBusy}
+              onClick={() => update(row, "cli-default", {})} title={tr("新启动的 CLI 使用此账号及其代理")}>
+              {selected && <Check size={12}/>} {selected ? tr("CLI 默认") : tr("设为默认")}
+            </button>
           </div>
-        </div>
-        {row.account_id && !!proxySources?.length && <label className="claude-profile-config">{tr("账号出口")}
-          <InlineSelect inline aria-label={tr("账号出口")} value={row.proxy_node_id || ""} disabled={busy || row.running}
-            onValueChange={async node => {
-              setSaving(true); setError("");
-              try { await api("/desktop-instances/"+row.id+"/metadata",{proxy_node_id:node}); await refresh(); }
-              catch (e) { setError(e.message); } finally { setSaving(false); }
-            }}>
-            <option value="">{tr("跟随环境出口")}</option>
-            {proxySources.map(source=><optgroup key={source.id} label={source.name}>{source.nodes.map(n=><option key={n.id} value={n.id} disabled={!!n.blocked_reason}>{n.name}</option>)}</optgroup>)}
-          </InlineSelect></label>}
-        {usage[row.id]?.groups?.length > 0 && <div className="claude-profile-quota">
-          {usage[row.id].groups.flatMap(group => group.buckets.map(bucket =>
-            <span key={group.name + bucket.window} title={group.name + (bucket.reset_time ? " · " + tr("重置时间 {0}", new Date(bucket.reset_time).toLocaleString()) : "")}>
-              {bucket.window === "weekly" ? tr("本周") : bucket.window} {Math.round((bucket.remaining_fraction ?? 0) * 100)}%
-            </span>))}
-        </div>}
-        <div className="claude-profile-actions">
-          <button className="primary" disabled={!running || busy} onClick={()=>model.act(row,"start")}>{tr("打开 Desktop")}</button>
-          {onOpenCLI && <button disabled={!running || busy} onClick={()=>onOpenCLI(row)}>{tr("打开命令行")}</button>}
-          {onLoginCLI && <button disabled={!running || busy} onClick={()=>onLoginCLI(row)}>{tr("登录命令行")}</button>}
-          {running && <button disabled={busy || usageBusy === row.id} onClick={()=>readUsage(row)}>{usageBusy === row.id ? tr("读取中…") : tr("读取额度")}</button>}
-          {row.running && <button disabled={busy} onClick={e=>row.id==="default" ? onStopDefault(e.currentTarget) : model.act(row,"stop",false,false,e.currentTarget)}>{tr("关闭实例")}</button>}
-          {rows.length > 1 && <button className="icon-button claude-profile-delete" disabled={!running || busy} aria-label={tr("删除实例")} onClick={e=>model.remove(row,e.currentTarget)}><Trash2 size={15}/></button>}
-        </div>
-      </article>)}
+          <div className="agy-profile-route"><Globe2 size={12}/><span>{sourceNode?.name || (row.proxy_node_id ? tr("节点已不可用") : tr("跟随环境出口"))}</span></div>
+          <p className="claude-profile-command"><span>{tr("终端")}</span><code>cage account run {selector}</code></p>
+          <AccountQuota payload={usage[row.id]} now={now} loading={usageBusy === row.id}/>
+          {settings[row.id] && <div className="agy-profile-settings">
+            <label className="claude-config-field">{tr("账号出口")}<AccountProxySelect sources={proxySources} value={row.proxy_node_id}
+              label={`${row.label} ${tr("账号出口")}`} disabled={busy || row.running || !!usageBusy} onChange={node => update(row,"metadata",{proxy_node_id:node})}/></label>
+            <p className="agy-form-help">{tr("关闭该账号的 Desktop 和 CLI 后可切换出口。在设置的网络页面添加代理节点。")}</p>
+            <p className="agy-command-help"><code>cage account use {selector}</code><span>{tr("切换默认账号")}</span></p>
+          </div>}
+          {rowErrors[row.id] && <p className="account-error" role="alert">{rowErrors[row.id]}</p>}
+          <div className="claude-profile-actions">
+            {onOpenCLI && <button className="quiet-button" disabled={!running || busy} onClick={() => onOpenCLI(row)}><Terminal size={14}/>{tr("打开命令行")}</button>}
+            {onLoginCLI && <button className="quiet-button" disabled={!running || busy} onClick={() => onLoginCLI(row)}>{state?.signed_in ? tr("重新授权 CLI") : tr("授权 CLI")}</button>}
+            <button className="quiet-button" disabled={!running || busy} onClick={() => model.act(row,"start")}><Monitor size={14}/>{tr("打开 Desktop")}</button>
+            <button className={`quiet-button claude-config-toggle ${settings[row.id] ? "open" : ""}`} aria-expanded={!!settings[row.id]} onClick={() => setSettings(current => ({...current,[row.id]:!current[row.id]}))}><SlidersHorizontal size={14}/>{tr("设置")}</button>
+            {row.running && <button className="quiet-button" disabled={busy} onClick={e => row.id === "default" ? onStopDefault(e.currentTarget) : model.act(row,"stop",false,false,e.currentTarget)}>{tr("关闭实例")}</button>}
+            <button className="claude-usage-trigger" disabled={!running || busy || !!usageBusy} onClick={() => query([row])} title={tr("通过该账号出口查询最新额度")}>
+              <RefreshCw size={12} className={usageBusy === row.id ? "agy-spinning" : ""}/>{usageBusy === row.id ? tr("读取中…") : tr("读取额度")}</button>
+            {rows.length > 1 && <button className="icon-button claude-profile-delete" disabled={!running || busy || !!usageBusy} aria-label={tr("删除实例")} onClick={e => model.remove(row,e.currentTarget)}><Trash2 size={15}/></button>}
+          </div>
+        </article>;
+      })}
     </div>
+    <div className="agy-cli-hint"><Terminal size={13}/><span><code>cage account list</code> {tr("查看账号")}<span className="agy-hint-separator">/</span><code>cage account use &lt;编号&gt;</code> {tr("切换账号")}</span></div>
   </section>;
 }

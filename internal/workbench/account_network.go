@@ -464,6 +464,14 @@ func (s *Server) accountForRoute(id string) (claudeAccount, error) {
 	}
 	a := list.find(id)
 	if a == nil {
+		for i := range list.GoogleProfiles {
+			if list.GoogleProfiles[i].ID == id {
+				return list.GoogleProfiles[i], nil
+			}
+		}
+		if list.DefaultDesktopRoute != nil && list.DefaultDesktopRoute.ID == id {
+			return *list.DefaultDesktopRoute, nil
+		}
 		if list.PendingLogin != id {
 			return claudeAccount{}, errors.New("账号记录已变化，请重新选择账号")
 		}
@@ -608,6 +616,17 @@ func (s *Server) setAccountNode(list *claudeAccountList, in claudeAccountInput) 
 }
 
 func (s *Server) setDesktopNode(a *claudeAccount, node string) error {
+	if a == nil {
+		return errors.New("找不到该账号")
+	}
+	s.mu.Lock()
+	for use := range s.hostCLIUses {
+		if use.account == a.ID || a.DesktopInstanceID != "" && use.profile == a.DesktopInstanceID {
+			s.mu.Unlock()
+			return errors.New("请先结束该账号的 CLI 任务，再切换出口")
+		}
+	}
+	s.mu.Unlock()
 	if node != "" {
 		if err := s.validateAccountNode(node); err != nil {
 			return err

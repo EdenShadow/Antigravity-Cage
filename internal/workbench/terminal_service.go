@@ -81,10 +81,14 @@ func (m *terminalManager) startReplacing(input terminalRequest, cmd *exec.Cmd, w
 	}
 	m.sequence++
 	title := fmt.Sprintf("终端 %d", m.sequence)
-	if kind == "claude" || kind == "agy" {
-		title = fmt.Sprintf("Agy %d", m.sequence)
-	} else if kind == "claude-login" || kind == "agy-login" {
-		title = "Agy 账号登录"
+	if kind == "agy" {
+		title = fmt.Sprintf("Antigravity %d", m.sequence)
+	} else if kind == "agy-login" {
+		title = "Antigravity 账号登录"
+	} else if kind == "claude" {
+		title = fmt.Sprintf("Claude %d", m.sequence)
+	} else if kind == "claude-login" {
+		title = "Claude 账号登录"
 	}
 	session := newTerminalSession(file)
 	session.hostInput = input.hostInput
@@ -517,28 +521,26 @@ func (s *Server) createTerminalLocked(input terminalRequest) (*terminalSession, 
 	// supplies the home the CLI reads its credential from. The default account
 	// keeps the environment home so an existing sign-in stays valid.
 	if input.Kind == "agy" || input.Kind == "agy-login" {
-		instance := "default"
-		if input.ClaudeAccountID != "" && input.ClaudeAccountID != "auto" && input.ClaudeAccountID != "login" {
-			s.claudeAccounts.mu.Lock()
-			list, err := s.loadClaudeAccounts()
-			s.claudeAccounts.mu.Unlock()
-			if err != nil {
-				return nil, err
-			}
-			for _, p := range list.GoogleProfiles {
-				if p.ID == input.ClaudeAccountID {
-					instance = p.ID
-				}
-			}
-			for _, a := range list.Accounts {
-				if a.ID == input.ClaudeAccountID && a.DesktopInstanceID != "" {
-					instance = a.DesktopInstanceID
-				}
-			}
-			if instance == "default" && input.ClaudeAccountID != "default" {
-				return nil, os.ErrNotExist
-			}
+		s.claudeAccounts.mu.Lock()
+		list, loadErr := s.loadClaudeAccounts()
+		s.claudeAccounts.mu.Unlock()
+		if loadErr != nil {
+			return nil, loadErr
 		}
+		instance := ""
+		if input.ClaudeAccountID != "" && input.ClaudeAccountID != "auto" && input.ClaudeAccountID != "login" {
+			instance, err = resolveAgyAccount(list, input.ClaudeAccountID)
+		} else {
+			instance, err = s.selectedAgyInstance(list)
+		}
+		if err != nil {
+			return nil, err
+		}
+		selection = agySelection(list, instance)
+		if err := s.checkCLIAccountUse(selection, input.Kind == "agy-login"); err != nil {
+			return nil, err
+		}
+
 		script = managedAgyTerminalScript(guestPath(workspace), launchCommand, instance, input.Kind == "agy-login")
 	}
 	ordinaryShell := !managed && !componentUpdate

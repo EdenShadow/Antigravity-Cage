@@ -71,6 +71,7 @@ type claudeGuestSnapshot struct {
 }
 
 type claudeAccountList struct {
+	DefaultDesktopRoute   *claudeAccount    `json:"default_desktop_route,omitempty"`
 	GoogleProfiles        []claudeAccount   `json:"google_desktops,omitempty"`
 	DefaultDesktopRemoved bool              `json:"default_desktop_removed,omitempty"`
 	PendingDesktop        string            `json:"pending_desktop,omitempty"`

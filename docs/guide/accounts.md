@@ -1,10 +1,33 @@
 ---
 title: 多账号与额度
-description: 在工作台管理 Claude 账号，为 Desktop 和 Code 终端选择账号，并按授权接续会话。
+description: 管理 Antigravity 账号和代理，通过 CLI 切换账号并查询模型额度；包含旧版 Claude 账号说明。
 group: 日常工作
 order: 4
 keywords: 多账号 账号池 登录 加入调度 自动分配 接续 切换 分组 技能 插件 钩子 MCP 记忆 五小时 七天 用量 配额 5h 7d Token 热力图 曲线 本地统计
 ---
+## Antigravity 账号与 CLI 切换
+
+在「Antigravity 账号管理」中添加账号、选择出口，点击「开始授权」进入该账号的 CLI 登录。Desktop 与 CLI 各自显示状态；Google 账号的 CLI 登录资料保存在独立的 HOME 中，切换无需复制或覆盖其他账号的凭据。
+
+账号卡片按模型分组展示剩余额度、重置时间和读取时间。点击单账号「读取额度」或顶部「刷新额度」会通过各账号绑定的代理查询 Google。进入页面只读取本地登录状态与上次查询结果，不自动请求额度。过期数据会显示「等待更新」，查询失败会保留带时间戳的历史读数。
+
+```sh
+cage account list                   # 查看账号编号、ID、备注、出口与当前 CLI 默认账号
+cage account use 2                  # 将后续 CLI 任务切换到账号 2
+cage agy                            # 使用选中账号及其代理启动 Antigravity CLI
+cage account run 1 -- --help        # 仅这一次调用使用账号 1
+cage account run 1 -- login --no-browser  # 授权账号 1 的 CLI
+cage account usage 2                # 查询账号 2 的模型额度，输出 JSON
+cage account proxy 2 NODE_ID        # 绑定设置中已导入的代理节点
+cage account proxy 2 auto           # 改为跟随环境出口
+cage account use default            # 切回原环境中的默认账号
+cage account use auto               # 取消固定选择，优先使用默认账号
+```
+
+选择器支持编号（`2` / `#02`）、固定 ID 或唯一备注。`cage account rename 2 work` 后也可以用 `cage work` 启动。存在旧 Claude 配置时，可用 `cage agy account list/use/run/usage/proxy` 明确操作 Antigravity 账号。
+
+切换默认账号只影响新任务，已有 CLI 会话继续使用启动时的账号与代理。修改代理前必须关闭该账号的 Desktop 和 CLI。节点不可用时会报错，绝不回落到另一个出口。已删除的默认选择也会报错，须显式重新选择账号。
+
 ## 添加和识别 Claude 账号
 
 启动环境后，在侧栏打开“Claude 账号管理”，点“添加账号”。Linux 环境已导入代理节点时，可以先选本次授权和后续使用的账号出口。点“开始授权”，在浏览器中完成登录。也可以直接从 Desktop 或 Claude Code 登录。客户端确认邮箱和组织后，Cage 将同一身份归入同一张账号卡片，沿用已有的编号、备注和调度设置。登录 Cage 工作台的账户单独管理。

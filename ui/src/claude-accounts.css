@@ -612,3 +612,68 @@
   display: flex; flex-wrap: wrap; gap: 4px 12px;
   color: var(--muted); font-size: 0.7857rem;
 }
+
+/* Antigravity follows Cage's compact account cards and existing theme tokens. */
+.agy-profiles { max-width: 960px; }
+.agy-profiles .claude-toolbar { margin: 10px 0 22px; }
+.agy-add-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; padding: 18px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 12px; }
+.agy-add-form > label { display: grid; gap: 8px; min-width: 0; font-size: 0.86rem; }
+.agy-form-help { margin: 0; color: var(--muted); font-size: 0.79rem; line-height: 1.6; }
+.agy-add-form .agy-form-help, .agy-form-actions { grid-column: 1 / -1; }
+.agy-form-actions { display: flex; gap: 8px; }
+.agy-form-actions button { width: auto; min-height: 34px; padding: 6px 14px; font-size: 0.86rem; }
+.agy-profile { padding: 18px 19px 12px; margin-bottom: 14px; }
+.agy-profile .claude-profile-heading { gap: 12px; }
+.agy-profile .claude-profile-name { flex-wrap: wrap; gap: 5px 8px; }
+.agy-profile .claude-profile-name h4 { font-size: 1.05rem; }
+.agy-account-number { color: var(--muted); font-weight: 500; }
+.agy-profile .claude-profile-meta { flex-wrap: wrap; row-gap: 5px; }
+.agy-default-button { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; min-height: 26px; font-size: 0.72rem; color: var(--muted); background: transparent; border-color: var(--line-subtle); white-space: nowrap; }
+.agy-default-button.is-selected:disabled { opacity: 1; color: var(--success); background: color-mix(in srgb, var(--success) 8%, transparent); border-color: color-mix(in srgb, var(--success) 20%, transparent); }
+.agy-profile-route { display: flex; gap: 6px; align-items: center; margin-top: 12px; color: var(--muted); font-size: 0.79rem; overflow-wrap: anywhere; }
+.agy-profile .claude-profile-command { margin-top: 6px; }
+.agy-quota { background: color-mix(in srgb, var(--chrome) 70%, var(--paper)); border-radius: 10px; padding: 12px 14px; margin: 14px 0 12px; }
+.agy-quota-group + .agy-quota-group { border-top: 1px solid var(--line-subtle); margin-top: 12px; padding-top: 12px; }
+.agy-quota-group-title { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8rem; margin-bottom: 10px; }
+.agy-quota-group-title strong { font-weight: 550; overflow-wrap: anywhere; }
+.agy-quota-group-title > span { color: var(--muted); font-size: 0.73rem; flex: none; }
+.agy-quota-row { display: grid; grid-template-columns: 32px minmax(30px, 1fr) 4ch 155px; align-items: center; gap: 10px; margin-top: 10px; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.agy-quota-window { font-weight: 600; overflow-wrap: anywhere; }
+.agy-quota-row strong { text-align: right; font-size: 0.82rem; font-weight: 600; }
+.agy-quota-row progress, .agy-empty-track { display: block; width: 100%; height: 6px; appearance: none; border: 0; border-radius: 999px; overflow: hidden; background: var(--chrome-dark); }
+.agy-quota-row progress { --agy-fill: var(--quota-seven); }
+.agy-quota-row[data-low="true"] progress { --agy-fill: var(--quota-five); }
+.agy-quota-row progress::-webkit-progress-bar { background: var(--chrome-dark); }
+.agy-quota-row progress::-webkit-progress-value { background: var(--agy-fill); border-radius: 999px; }
+.agy-quota-row progress::-moz-progress-bar { background: var(--agy-fill); border-radius: 999px; }
+.agy-empty-track { background: repeating-linear-gradient(90deg, var(--line) 0 4px, transparent 4px 7px); }
+.agy-quota-reset { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 0.76rem; }
+.agy-quota-reset svg { flex: none; }
+.agy-quota-observed { color: var(--muted); font-size: 0.71rem; margin-top: 12px; }
+.agy-quota-empty { display: flex; align-items: center; gap: 12px; min-height: 44px; color: var(--muted); font-size: 0.79rem; }
+.agy-quota-empty .agy-empty-track { max-width: 120px; }
+.agy-profile-settings { display: grid; gap: 10px; margin-bottom: 12px; padding: 14px; border: 1px solid var(--line-subtle); border-radius: 9px; }
+.agy-command-help { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; font-size: 0.78rem; }
+.agy-command-help span { color: var(--muted); }
+.agy-profile .claude-profile-actions { padding-top: 10px; row-gap: 8px; }
+.agy-profile .claude-usage-trigger { display: flex; align-items: center; gap: 5px; }
+.agy-cli-hint { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 12px 2px 0; color: var(--muted); border-top: 1px solid var(--line-subtle); font-size: 0.75rem; line-height: 1.8; }
+.agy-cli-hint > svg { flex: none; margin-top: 4px; }
+.agy-hint-separator { margin: 0 10px; color: var(--line); }
+.agy-cli-hint code, .agy-profile-command code { overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: no-preference) { .agy-spinning { animation: agy-spin 1s linear infinite; } }
+@keyframes agy-spin { to { transform: rotate(360deg); } }
+@container (max-width: 620px) {
+  .agy-profile { padding: 14px 12px 10px; }
+  .agy-quota-row { grid-template-columns: 28px minmax(30px, 1fr) 4ch; gap: 8px; }
+  .agy-quota-reset { grid-column: 2 / -1; margin-top: -3px; }
+  .agy-add-form { grid-template-columns: minmax(0, 1fr); }
+  .agy-default-button { padding: 4px 6px; }
+}
+@container (max-width: 380px) {
+  .agy-profile .claude-profile-heading { grid-template-columns: auto minmax(0, 1fr); }
+  .agy-default-button { grid-column: 2; justify-self: start; margin-top: 8px; }
+  .agy-profile .claude-profile-name h4 { white-space: normal; overflow-wrap: anywhere; }
+  .agy-profiles .claude-toolbar-title { flex-wrap: wrap; }
+  .agy-cli-hint code { display: inline-block; }
+}

@@ -35,9 +35,11 @@ import (
 	"syscall"
 )
 
-const help = `Claude Cage — local isolated Claude development
+const help = `Antigravity Cage — isolated multi-account development
 
 cage               Show this command overview
+cage agy [args...]  Run Antigravity CLI with the selected account and its proxy.
+                   Example: cage agy --help
 cage claude [args...]   Run Claude Code with the default account in the current
                    project. Pass Claude prompts, options and subcommands directly.
                    git diff | cage claude -p "Review this diff" --output-format json
@@ -47,10 +49,12 @@ cage <name> [args...]   Use the named Cage account for this invocation.
 cage start         Start Cage in the background and wait for its local environment
                    --reset re-clones the VM; files and logins on its disk are lost
 cage status        Show the state of the background service and the environment
-cage account list  Show account numbers, stable IDs, names, Claude emails and status
-cage account use SELECTOR|auto    Select a default CLI account or use workbench scheduling
+cage account list  Show account numbers, stable IDs, names, proxies and CLI selection
+cage account use SELECTOR|auto    Select the default CLI account; auto restores the default profile
 cage account run SELECTOR [--] ARGS   Use an account just for this invocation
 cage account rename SELECTOR NAME     Change the local name used by cage <name>
+cage account usage [SELECTOR]         Query account quota as JSON through its proxy
+cage account proxy SELECTOR NODE_ID|auto   Bind a node or follow the environment
 cage restart       Restart the local Cage service and environment using the existing disk
                    Running tasks are interrupted.
 cage update [--check] [--yes]   Update the installed Cage application

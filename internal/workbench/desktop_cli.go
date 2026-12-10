@@ -3,8 +3,11 @@ package workbench
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -139,7 +142,16 @@ func (s *Server) desktopCLIStatus(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "无法读取命令行账号状态", 502)
 		return
 	}
-	jsonReply(w, map[string]any{"supported": true, "running": true, "installed": installed, "instances": states})
+	usage := map[string]json.RawMessage{}
+	for _, id := range ids {
+		data, err := os.ReadFile(filepath.Join(s.profile, "agy-usage-"+id+".json"))
+		if err == nil && json.Valid(data) {
+			usage[id] = data
+		}
+	}
+	selected, _ := s.selectedAgyInstance(list)
+	w.Header().Set("Cache-Control", "no-store")
+	jsonReply(w, map[string]any{"supported": true, "running": true, "installed": installed, "instances": states, "usage": usage, "selected_id": selected})
 }
 
 // agyUsageScript asks the CLI for the account's own quota. The CLI reads the
@@ -164,13 +176,49 @@ func (s *Server) desktopCLIUsage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "请先启动环境", http.StatusConflict)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
-	defer cancel()
-	data, err := s.guest(ctx, `real="$HOME"
-`+agyUsageScript(id))
-	if err != nil {
-		http.Error(w, "无法读取额度", http.StatusBadGateway)
+	if !s.op.TryLock() {
+		http.Error(w, "另一个操作仍在进行，请稍候", 409)
 		return
+	}
+	defer s.op.Unlock()
+	data, err := s.readDesktopCLIUsage(r.Context(), id)
+	if errors.Is(err, os.ErrNotExist) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(data)
+}
+
+func (s *Server) readDesktopCLIUsage(parent context.Context, id string) (json.RawMessage, error) {
+	if !s.accountDesktopsSupported() || !s.vmRunning() {
+		return nil, errors.New("请先启动环境")
+	}
+	list, err := s.cliAccountRoster()
+	if err != nil {
+		return nil, err
+	}
+	if !validDesktopInstance(id) || !list.hasDesktop(id) {
+		return nil, os.ErrNotExist
+	}
+	ctx, cancel := context.WithTimeout(parent, 45*time.Second)
+	defer cancel()
+	script := `real="$HOME"
+` + agyUsageScript(id)
+	if owner := list.desktopRouteAccount(id); owner != nil {
+		script, err = s.routeAccountCommand(ctx, owner.ID, script)
+		if err != nil {
+			return nil, err
+		}
+	}
+	data, err := s.guest(ctx, script)
+	if err != nil {
+		return nil, errors.New("无法读取额度，请检查该账号的 CLI 登录状态和代理")
 	}
 	var payload struct {
 		Status  string `json:"status"`
@@ -178,12 +226,40 @@ func (s *Server) desktopCLIUsage(w http.ResponseWriter, r *http.Request) {
 			Data json.RawMessage `json:"data"`
 		} `json:"command"`
 	}
-	if json.Unmarshal(data, &payload) != nil || payload.Status != "SUCCESS" || len(payload.Command.Data) == 0 {
-		http.Error(w, "额度数据无法解析", http.StatusBadGateway)
+	if json.Unmarshal(data, &payload) != nil || payload.Status != "SUCCESS" {
+		return nil, errors.New("额度数据无法解析，请重新登录该账号后重试")
+	}
+	var result map[string]any
+	if json.Unmarshal(payload.Command.Data, &result) != nil || result == nil {
+		return nil, errors.New("额度数据无法解析")
+	}
+	result["observed_at"] = time.Now().Unix()
+	if err := writePrivate(filepath.Join(s.profile, "agy-usage-"+id+".json"), result); err != nil {
+		return nil, err
+	}
+	return json.Marshal(result)
+}
+
+func (s *Server) desktopCLIDefault(w http.ResponseWriter, r *http.Request) {
+	var input struct{}
+	if !readJSON(w, r, &input) {
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write(payload.Command.Data)
+	list, err := s.cliAccountRoster()
+	if err != nil {
+		requestError(w, err)
+		return
+	}
+	id := r.PathValue("id")
+	if !list.hasDesktop(id) {
+		http.NotFound(w, r)
+		return
+	}
+	if err := s.saveAgyAccount(r.Context(), id); err != nil {
+		requestError(w, err)
+		return
+	}
+	jsonReply(w, map[string]string{"selected_id": id})
 }
 
 // cliHomeInstance maps a CLI account to the desktop instance whose profile

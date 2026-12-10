@@ -43,6 +43,7 @@ import { useCLISessions, desktopSessionRequest, sessionsChanged } from "./cli-se
 import { SessionAccount } from "./session-account";
 import { TerminalMenu } from "./terminal-menu";
 import { TERMINAL_LIMIT, liveTerminalCount } from "./session-order.mjs";
+import { terminalAccountPresentation } from "./terminal-account-labels.mjs";
 import { InitializationGate } from "./initialization";
 import { ProjectRecovery } from "./project-recovery";
 import { DesktopPanes, useAccountDesktops } from "./account-desktops";
@@ -1628,13 +1629,13 @@ function App() {
       ...metadata[tab.id], title:tab.custom_title || tab.title, pinned:Boolean(tab.pinned),
     };
   }
-  const claudeLabels = new Map(claudeProfiles.accounts?.map((account) => [account.id, account.label || account.email]));
   const claudeNumbers = new Map(claudeProfiles.accounts?.map(account => [account.id, account.number]));
-  const terminalAccountName = (tab) => claudeLabels.get(tab.claude_account_id) ||
-    (tab.terminalKind === "claude-login" ? "新账号登录" : tab.claude_account_id ? "Claude 账号" : "");
-  const displayTabs = orderedTabs(tabs, metadata).map((tab) =>
-    tab.claude_account_id || tab.terminalKind === "claude-login" ? { ...tab,
-      claudeLabel: terminalAccountName(tab), claudeAccountNumber: claudeNumbers.get(tab.claude_account_id) } : tab);
+  const terminalPresentation = tab => terminalAccountPresentation(tab, claudeProfiles.accounts || [], accountDesktops.catalog?.instances || [], tr);
+  const displayTabs = orderedTabs(tabs, metadata).map(tab => {
+    if (tab.kind !== "terminal") return tab;
+    const presentation = terminalPresentation(tab);
+    return { ...tab, title: presentation.title, claudeLabel: presentation.label, claudeAccountNumber: presentation.number };
+  });
   const browserTabs = displayTabs.filter((tab) => tab.kind !== "terminal");
   const switchTabs =
     terminal && !showHome
@@ -1741,9 +1742,8 @@ function App() {
   const terminalAccountRequest = (path, options) => api("/cli" + path, options.body);
   const terminalHeader = (tab, firstSplitPane) => {
     const path = tab?.workspace || workspace;
-    const account = tab?.claude_account_id && terminalAccountName(tab);
-    const detail = tab?.terminalKind === "claude-login" ? tr("登录 · {0}", account || tr("新账号"))
-      : account ? tab.claude_account_source === "default" ? tr("Claude · {0}（启动时账号）", account) : `Claude · ${account}` : "";
+    const presentation = terminalPresentation(tab);
+    const detail = presentation.detail;
     const location = tab ? `heading-${tab.id}` : "heading";
     const accountControl = tab?.cli_session_id ? (
       <SessionAccount
@@ -1758,8 +1758,8 @@ function App() {
         }}
       />
     ) : null;
-    return <TerminalHeader tab={tab} project={tr(projectName(path, groups, tr("新项目")))} metadata={metadata}
-      contentWorkspace={path} terminalDetail={detail} terminalDetailHint={tab?.claude_account_source === "default"
+    return <TerminalHeader tab={tab ? { ...tab, title: presentation.title } : tab} project={tr(projectName(path, groups, tr("新项目")))} metadata={metadata}
+      contentWorkspace={path} terminalDetail={detail} terminalDetailHint={!presentation.antigravity && tab?.claude_account_source === "default"
         ? "此终端按启动时的普通终端登录标记。若普通终端已换号，请重新打开工作会话确认身份。" : detail}
       accountControl={accountControl}
       busy={busy} onHome={() => setHome(true)} canSplit={running && tab && !tab.closed}

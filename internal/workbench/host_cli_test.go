@@ -442,3 +442,72 @@ func TestHostCLIAdditionalDirectoriesAreExplicitAndReferenceCounted(t *testing.T
 		t.Fatal("private profile was shareable")
 	}
 }
+
+func TestHostAgyAccountCommandsShareGoogleRegistry(t *testing.T) {
+	s := agentTestController(t)
+	id := strings.Repeat("c", 24)
+	if err := s.saveClaudeAccounts(claudeAccountList{Accounts: []claudeAccount{}, GoogleProfiles: []claudeAccount{{ID: id, Number: 4, Label: "work", DesktopInstanceID: id}}}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	null, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer null.Close()
+	call := func(args ...string) (int, string, error) {
+		t.Helper()
+		out, err := os.CreateTemp(t.TempDir(), "out")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer out.Close()
+		code, err := HostCLI(ctx, s.configPath, "account", args, null, out, null)
+		data, _ := os.ReadFile(out.Name())
+		return code, string(data), err
+	}
+	if code, _, err := call("use", "#04"); err != nil || code != 0 {
+		t.Fatal(code, err)
+	}
+	if pin, err := s.agyPinnedAccount(); err != nil || pin != id {
+		t.Fatal(pin, err)
+	}
+	code, output, err := call("list")
+	for _, want := range []string{id, "work", "[CLI]", "default", "PROXY"} {
+		if err != nil || code != 0 || !strings.Contains(output, want) {
+			t.Fatal(code, output, err)
+		}
+	}
+	if code, _, err := call("rename", "4", "dev"); err != nil || code != 0 {
+		t.Fatal(code, err)
+	}
+	if code, _, err := call("use", "dev"); err != nil || code != 0 {
+		t.Fatal(code, err)
+	}
+	if code, _, err := call("proxy", "4", "auto"); err != nil || code != 0 {
+		t.Fatal(code, err)
+	}
+	if code, _, err := call("use", "default"); err != nil || code != 0 {
+		t.Fatal(code, err)
+	}
+	if pin, err := s.agyPinnedAccount(); err != nil || pin != "default" {
+		t.Fatal(pin, err)
+	}
+	if code, _, err := call("use", "missing"); err == nil || code == 0 {
+		t.Fatal("missing selector accepted")
+	}
+	if pin, _ := s.agyPinnedAccount(); pin != "default" {
+		t.Fatal("failed use changed pin")
+	}
+	if s.vmRunning() || s.jobs.snapshot().ID != "" {
+		t.Fatal("account management booted VM")
+	}
+	if projects, err := s.projectPaths(); err != nil || len(projects) > 0 {
+		t.Fatal("account management shared a project", projects, err)
+	}
+	s.account.lock()
+	if code, _, err := call("use", "4"); err == nil || code == 0 {
+		t.Fatal("locked account allowed switching")
+	}
+}

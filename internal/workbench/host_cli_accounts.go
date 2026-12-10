@@ -117,6 +117,13 @@ func (s *Server) saveCLIAccount(ctx context.Context, id string, onlyIfUnpinned b
 }
 
 func (s *Server) cliAccountCommand(ctx context.Context, c *hostCLIConn, in hostCLIRequest) error {
+	roster, rosterErr := s.cliAccountRoster()
+	if rosterErr != nil {
+		return rosterErr
+	}
+	if s.agyAccountManagement(roster) || in.Action == "usage-account" || in.Action == "proxy-account" {
+		return s.cliAgyAccountCommand(ctx, c, in)
+	}
 	if in.Action == "rename-account" {
 		if err := s.renameHostCLIAccount(ctx, in.Account, in.Name); err != nil {
 			return err

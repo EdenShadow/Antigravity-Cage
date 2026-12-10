@@ -105,7 +105,7 @@ export function TerminalMenu({ choice, busy, atLimit = false, profiles, usesOffi
       : hasBackup ? "使用同一接续分组内的可用账号。"
       : "目前没有同组备用账号。在账号管理中设置接续分组并启用备用账号后生效。";
     return <div ref={menu} id="terminal-create-menu" className="terminal-create-menu terminal-create-form"
-      role="group" aria-label={tr("新建 Agy 终端")}>
+      role="group" aria-label={tr("新建 Antigravity 终端")}>
       <label>{tr("启动账号")}
         <InlineSelect inline aria-label={tr("启动账号")} value={account} disabled={busy} onValueChange={selectAccount}>
           <option value="auto" disabled={autoDisabled}>{tr("自动选择账号")}</option>
@@ -118,7 +118,7 @@ export function TerminalMenu({ choice, busy, atLimit = false, profiles, usesOffi
       <label className="check-line"><input type="checkbox" checked={handoff} disabled={busy}
         onChange={e => { manualHandoff.current = true; setHandoff(e.target.checked); }} />{tr("额度用尽后自动接续")}</label>
       {handoff && <small>{tr(handoffNote)}</small>}
-      <button className="primary" disabled={busy || (autoDisabled && account === "auto")} onClick={() => onSelect("claude", account, handoff)}>{tr("创建 Agy 终端")}</button>
+      <button className="primary" disabled={busy || (autoDisabled && account === "auto")} onClick={() => onSelect("claude", account, handoff)}>{tr("创建 Antigravity 终端")}</button>
     </div>;
   }
   return (
@@ -131,12 +131,12 @@ export function TerminalMenu({ choice, busy, atLimit = false, profiles, usesOffi
         <TerminalSquare size={16} />{tr("普通终端")}
       </button>
       <button role="menuitem" disabled={busy || atLimit} onClick={configureCode}>
-        <AgentIcon />{tr("Agy 终端")}
+        <AgentIcon />{tr("Antigravity 终端")}
       </button>
       {!usesOfficialCLI && accounts.map(account =>
         <button key={account.id} role="menuitem" disabled={busy || atLimit}
           onClick={() => onSelect("agy", account.id)}>
-          <AgentIcon />{tr("Agy · {0}", account.label || account.id)}
+          <AgentIcon />{tr("Antigravity · {0}", account.label || account.id)}
         </button>)}
     </div>
   );

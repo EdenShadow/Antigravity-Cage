@@ -28,6 +28,9 @@ type desktopObservation struct {
 func validDesktopInstance(id string) bool { return id == "default" || validClaudeID(id) }
 
 func (list claudeAccountList) validateDesktopBindings() error {
+	if a := list.DefaultDesktopRoute; a != nil && (!validClaudeID(a.ID) || a.DesktopInstanceID != "default" || a.Source != "default" || a.ProxyNodeID != "" && !validClaudeID(a.ProxyNodeID)) {
+		return errors.New("默认账号出口记录无效")
+	}
 	used := map[string]bool{}
 	if list.PendingDesktop != "" {
 		if !validClaudeID(list.PendingDesktop) {
@@ -132,6 +135,10 @@ func (list *claudeAccountList) desktopEntry(id string) desktopEntry {
 	if custom := list.DesktopLabels[id]; custom != "" {
 		entry.Label = custom
 	}
+	if id == "default" && list.desktopOwner(id) == nil && list.DefaultDesktopRoute != nil {
+		entry.ProxyNodeID = list.DefaultDesktopRoute.ProxyNodeID
+		entry.Dedicated = entry.ProxyNodeID != ""
+	}
 	return entry
 }
 
@@ -156,6 +163,7 @@ func (list *claudeAccountList) deleteDesktop(id string) bool {
 	}
 	if id == "default" {
 		list.DefaultDesktopRemoved = true
+		list.DefaultDesktopRoute = nil
 		if owner := list.desktopOwner("default"); owner != nil {
 			owner.DesktopInstanceID = ""
 			owner.DesktopStatus = ""
@@ -236,8 +244,9 @@ func (list *claudeAccountList) googleDesktop(account, label string) (desktopEntr
 
 func (s *Server) newAccountDesktop(w http.ResponseWriter, r *http.Request) {
 	var input struct {
-		AccountID string `json:"account_id"`
-		Label     string `json:"label"`
+		AccountID   string `json:"account_id"`
+		Label       string `json:"label"`
+		ProxyNodeID string `json:"proxy_node_id"`
 	}
 	if !readJSON(w, r, &input) {
 		return
@@ -257,6 +266,10 @@ func (s *Server) newAccountDesktop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entry, err := list.googleDesktop(input.AccountID, input.Label)
+	if err == nil && input.ProxyNodeID != "" {
+		err = s.setDesktopNode(list.desktopOwner(entry.ID), input.ProxyNodeID)
+		entry = list.desktopEntry(entry.ID)
+	}
 	if err == nil {
 		err = s.saveClaudeAccounts(list)
 	}
@@ -311,6 +324,12 @@ func (s *Server) updateAccountDesktopMetadata(w http.ResponseWriter, r *http.Req
 	}
 	if err == nil && input.ProxyNodeID != nil {
 		owner := list.desktopOwner(id)
+		if owner == nil && id == "default" {
+			if list.DefaultDesktopRoute == nil {
+				list.DefaultDesktopRoute = &claudeAccount{ID: randomToken()[:24], Source: "default", DesktopInstanceID: "default"}
+			}
+			owner = list.DefaultDesktopRoute
+		}
 		if owner == nil {
 			http.Error(w, "此桌面使用环境出口", http.StatusConflict)
 			return
@@ -368,6 +387,17 @@ func (s *Server) deleteAccountDesktop(w http.ResponseWriter, r *http.Request) {
 	if !exists {
 		http.NotFound(w, r)
 		return
+	}
+	if err := s.checkCLIAccountUse(agySelection(list, id), true); err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	selection := agySelection(list, id)
+	for _, terminal := range s.terminals.snapshot() {
+		if terminal["closed"] == false && selection.ID != "" && terminal["claude_account_id"] == selection.ID {
+			http.Error(w, "请先关闭该账号的终端，再删除账号", http.StatusConflict)
+			return
+		}
 	}
 	if remaining <= 1 {
 		http.Error(w, "至少保留一个 Desktop 实例，不能删除最后一个", http.StatusBadRequest)
@@ -656,7 +686,7 @@ func (s *Server) defaultDesktopScope(ctx context.Context) (string, error) {
 	const directory = "/run/systemd/system/cage-claude-desktop.service.d"
 	const override = directory + "/40-account.conf"
 	const marker = directory + "/account-scope"
-	account := list.desktopOwner("default")
+	account := list.desktopRouteAccount("default")
 	if account == nil {
 		return "sudo rm -f -- " + override + " " + marker + "\n", nil
 	}

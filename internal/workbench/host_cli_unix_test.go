@@ -581,3 +581,104 @@ func TestHostCLIDebianPassiveProject(t *testing.T) {
 		t.Fatalf("project grant: %v %v", got, err)
 	}
 }
+
+func TestHostAgyExecutionUsesSelectedHOMEAndArguments(t *testing.T) {
+	s := agentTestController(t)
+	s.ready = true
+	home := t.TempDir()
+	bin := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(bin, 0700); err != nil {
+		t.Fatal(err)
+	}
+	stub := "#!/usr/bin/python3\nimport os,sys,json\nprint(json.dumps({'home':os.environ['HOME'],'args':sys.argv[1:]}))\n"
+	if err := os.WriteFile(filepath.Join(bin, "agy"), []byte(stub), 0700); err != nil {
+		t.Fatal(err)
+	}
+	first, second := strings.Repeat("a", 24), strings.Repeat("b", 24)
+	list := claudeAccountList{Accounts: []claudeAccount{}, GoogleProfiles: []claudeAccount{{ID: first, Number: 1, Label: "work", DesktopInstanceID: first}, {ID: second, Number: 2, Label: "personal", DesktopInstanceID: second}}}
+	if err := s.saveClaudeAccounts(list); err != nil {
+		t.Fatal(err)
+	}
+	mobileTestSSHRewrite(t, s, home, []string{"HOME=" + home, "PATH=/usr/bin:/bin"}, func(command string) string { return command })
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	c, err := agentConnect(ctx, s.configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.close()
+	for _, tc := range []struct{ selector, instance string }{{"1", first}, {"2", second}, {"default", "default"}, {"", first}} {
+		if tc.selector == "" {
+			if err := s.saveAgyAccount(context.WithValue(ctx, accountEpochKey{}, s.account.epoch), first); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var out, errOut bytes.Buffer
+		args := []string{"--version", "two words", "$(false); literal"}
+		code, err := cliExchange(ctx, c, hostCLIRequest{Action: "run-agy", Account: tc.selector, Args: args}, strings.NewReader(""), &out, &errOut, nil)
+		if err != nil || code != 0 {
+			t.Fatalf("%s: %d %v %s", tc.selector, code, err, errOut.String())
+		}
+		var got struct {
+			Home string
+			Args []string
+		}
+		if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+			t.Fatal(out.String(), err)
+		}
+		want := home
+		if tc.instance != "default" {
+			want = filepath.Join(home, ".local/share/desktop-profiles", tc.instance, "home")
+		}
+		if got.Home != want || !reflect.DeepEqual(got.Args, args) {
+			t.Fatalf("%s: %+v expected HOME %s", tc.selector, got, want)
+		}
+	}
+}
+
+func TestAgyQuotaReadsProfileAndRejectsUnknownOrUnusableRoute(t *testing.T) {
+	s := testServer(t)
+	markTestVMRunning(t, s)
+	home := t.TempDir()
+	bin := filepath.Join(home, ".local/bin")
+	if err := os.MkdirAll(bin, 0700); err != nil {
+		t.Fatal(err)
+	}
+	stub := "#!/usr/bin/python3\nimport os,json\nprint(json.dumps({'status':'SUCCESS','command':{'data':{'profile_home':os.environ['HOME'],'groups':[{'name':'Gemini','buckets':[{'window':'5h','remaining_fraction':0}]}]}}}))\n"
+	if err := os.WriteFile(filepath.Join(bin, "agy"), []byte(stub), 0700); err != nil {
+		t.Fatal(err)
+	}
+	id := strings.Repeat("a", 24)
+	list := claudeAccountList{Accounts: []claudeAccount{}, GoogleProfiles: []claudeAccount{{ID: id, Number: 1, Label: "work", DesktopInstanceID: id}}}
+	if err := s.saveClaudeAccounts(list); err != nil {
+		t.Fatal(err)
+	}
+	mobileTestSSHRewrite(t, s, home, []string{"HOME=" + home, "PATH=/usr/bin:/bin"}, func(command string) string { return command })
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	data, err := s.readDesktopCLIUsage(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Home     string `json:"profile_home"`
+		Observed int64  `json:"observed_at"`
+	}
+	if json.Unmarshal(data, &got) != nil || got.Observed == 0 || got.Home != filepath.Join(home, ".local/share/desktop-profiles", id, "home") {
+		t.Fatal(string(data))
+	}
+	cached, err := os.ReadFile(filepath.Join(s.profile, "agy-usage-"+id+".json"))
+	if err != nil || !json.Valid(cached) {
+		t.Fatal("usage cache", err)
+	}
+	if _, err := s.readDesktopCLIUsage(ctx, strings.Repeat("c", 24)); err == nil {
+		t.Fatal("unknown profile queried")
+	}
+	list.GoogleProfiles[0].ProxyNodeID = strings.Repeat("f", 24)
+	if err := s.saveClaudeAccounts(list); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.readDesktopCLIUsage(ctx, id); err == nil {
+		t.Fatal("removed proxy fell back to environment exit")
+	}
+}

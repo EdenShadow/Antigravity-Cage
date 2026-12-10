@@ -400,21 +400,35 @@ func HostCLI(ctx context.Context, config, action string, args []string, in, out,
 		}
 		name, args = args[0], args[1:]
 	}
+	agyManagement := action == "run-agy" && len(args) > 0 && args[0] == "account"
+	if agyManagement {
+		action, args = "account", args[1:]
+	}
 	if action == "account" {
 		switch {
 		case len(args) == 1 && args[0] == "list":
 			action = "accounts"
 		case len(args) == 2 && args[0] == "use":
 			action, selector = "use-account", args[1]
+		case (len(args) == 1 || len(args) == 2) && args[0] == "usage":
+			action = "usage-account"
+			if len(args) == 2 {
+				selector = args[1]
+			}
+		case len(args) == 3 && args[0] == "proxy":
+			action, selector, name = "proxy-account", args[1], args[2]
 		case len(args) == 3 && args[0] == "rename":
 			action, selector, name = "rename-account", args[1], args[2]
 		case len(args) >= 2 && args[0] == "run" && strings.TrimSpace(args[1]) != "":
-			action, selector, args = "run", args[1], args[2:]
+			action, selector, args = "run-account", args[1], args[2:]
+			if agyManagement {
+				action = "run-agy"
+			}
 			if len(args) > 0 && args[0] == "--" {
 				args = args[1:]
 			}
 		default:
-			return 2, errors.New("用法：cage account list | use <账号或 auto> | run <账号> [--] [Claude 参数] | rename <账号> <新名称>")
+			return 2, errors.New("用法：cage account list | use <账号或 auto> | run <账号> [--] [CLI 参数] | rename <账号> <新名称> | usage [账号] | proxy <账号> <节点ID或 auto>")
 		}
 	}
 	profile := filepath.Dir(config)
@@ -439,7 +453,10 @@ func HostCLI(ctx context.Context, config, action string, args []string, in, out,
 	if action == "status" {
 		fmt.Fprintln(out, cliServiceRunning)
 	}
-	if action == "accounts" || action == "use-account" || action == "rename-account" {
+	if action == "accounts" || action == "use-account" || action == "rename-account" || action == "usage-account" || action == "proxy-account" {
+		if agyManagement {
+			action = "agy-" + action
+		}
 		return cliExchange(ctx, c, hostCLIRequest{Action: action, Account: selector, Name: name}, in, out, errOut, out)
 	}
 	var status hostCLIStatus
@@ -501,7 +518,7 @@ func HostCLI(ctx context.Context, config, action string, args []string, in, out,
 			return code, err
 		}
 		selector = resolved.String()
-		if !validClaudeID(selector) {
+		if !validDesktopInstance(selector) {
 			return 1, errors.New("后台未能确认这个名称对应的账号")
 		}
 		if !status.Ready {
@@ -553,7 +570,7 @@ func HostCLI(ctx context.Context, config, action string, args []string, in, out,
 		}
 	}
 	var dir string
-	if (action == "run" || action == "run-by-name" || action == "run-agy") && !cliGlobal(args) {
+	if (action == "run" || action == "run-by-name" || action == "run-agy" || action == "run-account") && !cliGlobal(args) {
 		dir, err = os.Getwd()
 		if err != nil {
 			return 1, err
