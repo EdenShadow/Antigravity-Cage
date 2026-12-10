@@ -17,6 +17,7 @@ import { api, writeClipboard, nativeAvailable } from "./api";
 import { runtimeSocketURL } from "./client-context.mjs";
 import { readClipboardContent, transferFiles, hasFiles, imagePayload, prepareClipboardPaste, sendImage } from "./image-transfer";
 import { terminalClipboardText } from "./terminal-clipboard.mjs";
+import { joinWrappedURL } from "./terminal-copy.mjs";
 import { openTerminalStream } from "./terminal-stream.mjs";
 import { sendFiles, shellFilePaths } from "./file-transfer";
 import { installRemoteInput } from "./remote-input";
@@ -553,7 +554,7 @@ function OpenedTerminalView({ session, visible, focused = true, onStatus, onCont
     host.addEventListener("dragover", onDragOver);
     host.addEventListener("drop", onDrop);
     const copySelection = () => {
-      const text = terminal.getSelection();
+      const text = joinWrappedURL(terminal.getSelection());
       if (!text) {
         // Claude owns its TUI selection while mouse reporting is enabled. CSI-u
         // preserves Ctrl+Shift+C, which cannot be represented as plain Ctrl+C.
@@ -571,7 +572,7 @@ function OpenedTerminalView({ session, visible, focused = true, onStatus, onCont
     const onCopy = (event) => {
       if (!visibleRef.current || !focusedRef.current) return;
       event.preventDefault(); event.stopImmediatePropagation();
-      const text = terminal.getSelection();
+      const text = joinWrappedURL(terminal.getSelection());
       if (text) event.clipboardData?.setData("text/plain", text);
       copySelection();
     };
