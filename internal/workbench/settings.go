@@ -68,7 +68,7 @@ const defaultBrowserHomeURL = "https://www.bing.com/"
 
 func claudeTerminalCommand(p Preferences) string {
 	if strings.TrimSpace(p.ClaudeTerminalCommand) == "" {
-		return "claude"
+		return "agy"
 	}
 	return strings.TrimSpace(p.ClaudeTerminalCommand)
 }

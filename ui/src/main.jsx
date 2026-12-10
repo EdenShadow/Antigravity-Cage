@@ -856,7 +856,7 @@ function App() {
   const terminalMenuAt = (location) => terminalChoice?.anchor?.dataset.terminalLocation === location && (
     <TerminalMenu choice={terminalChoice} busy={busy} profiles={claudeProfiles}
       atLimit={liveTerminalCount(tabs) + (enrollmentID ? 1 : 0) >= TERMINAL_LIMIT}
-      usesOfficialCLI={(settings?.claude_terminal_command?.trim() || "claude") === "claude"}
+      usesOfficialCLI={(settings?.claude_terminal_command?.trim() || "agy") === "claude"}
       onClose={() => setTerminalChoice(null)}
       onSelect={(kind, accountId, autoHandoff) => createTerminal(terminalChoice.path, kind, accountId, autoHandoff, terminalChoice.split).catch((e) => notify(e.message))} />
   );

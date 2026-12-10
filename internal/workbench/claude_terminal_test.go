@@ -40,7 +40,7 @@ func TestClaudeTerminalRunsSavedCommandOnceAndReturnsToShell(t *testing.T) {
 func TestClaudeTerminalPreferenceValidationAndPersistence(t *testing.T) {
 	s := testServer(t)
 	cfg, _ := cage.Load(s.configPath)
-	if settingsView(cfg, s.preferences).ClaudeTerminalCommand != "claude" {
+	if settingsView(cfg, s.preferences).ClaudeTerminalCommand != "agy" {
 		t.Fatal("missing default")
 	}
 	input := settingsView(cfg, s.preferences)

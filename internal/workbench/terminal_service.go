@@ -81,9 +81,9 @@ func (m *terminalManager) startReplacing(input terminalRequest, cmd *exec.Cmd, w
 	m.sequence++
 	title := fmt.Sprintf("终端 %d", m.sequence)
 	if kind == "claude" {
-		title = fmt.Sprintf("Claude %d", m.sequence)
+		title = fmt.Sprintf("Agy %d", m.sequence)
 	} else if kind == "claude-login" {
-		title = "Claude 账号登录"
+		title = "Agy 账号登录"
 	}
 	session := newTerminalSession(file)
 	session.hostInput = input.hostInput

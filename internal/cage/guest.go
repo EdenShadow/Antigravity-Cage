@@ -356,9 +356,10 @@ func RequiredToolVersions() map[string]string {
 			result["mise"] = value
 		case "CAGE_GH_VERSION":
 			result["gh"] = value
+		case "CAGE_AGY_VERSION":
+			result["agy"] = value
 		}
 	}
-	result["claude"] = "官方最新版（下载时解析）"
 	return result
 }
 
@@ -375,7 +376,8 @@ sudo env DEBIAN_FRONTEND=noninteractive APT_CONFIG="${CAGE_APT_CONFIG:-/dev/null
 cage_install_tool mise
 cage_install_tool gh
 cage_install_tool code-server
-cage_install_tool claude
+cage_install_tool agy
+cage_retire_claude_cli
 printf 'Cage tool packages are ready; applying browser and editor components.\n'
 `
 }

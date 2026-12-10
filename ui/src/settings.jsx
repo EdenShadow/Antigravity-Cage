@@ -673,15 +673,15 @@ export function SettingsPanel({
                   </div>
                   <div className="settings-row">
                     <div className="settings-row-copy">
-                      <strong>{tr("Claude 终端启动命令")}</strong>
+                      <strong>{tr("Agy 终端启动命令")}</strong>
                     </div>
                     <div className="settings-row-control settings-row-control--wide">
                       <input
                         className="settings-mono-input"
-                        aria-label={tr("Claude 终端启动命令")}
-                        value={draft.claude_terminal_command ?? "claude"}
+                        aria-label={tr("Agy 终端启动命令")}
+                        value={draft.claude_terminal_command ?? "agy"}
                         onChange={(e) => update("claude_terminal_command", e.target.value)}
-                        placeholder="claude"
+                        placeholder="agy"
                         maxLength={4096}
                         spellCheck="false"
                         autoComplete="off"

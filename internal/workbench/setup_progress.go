@@ -81,8 +81,8 @@ func parseSetupProgress(line string) *SetupProgress {
 			p.Phase, p.Label = "packages", "正在下载 GitHub CLI"
 		case "chromium-common.deb":
 			p.Phase, p.Label = "packages", "正在下载 Chromium 公共资源"
-		case "claude-code-linux-x64.tgz", "claude-code-linux-arm64.tgz":
-			p.Label = "正在下载 Claude Code"
+		case "agy.tar.gz":
+			p.Label = "正在下载 Antigravity CLI"
 		default:
 			return nil
 		}
@@ -105,8 +105,8 @@ func parseSetupProgress(line string) *SetupProgress {
 		return &SetupProgress{Phase: "packages", Label: "正在安装 GitHub CLI"}
 	case "Installing mise...":
 		return &SetupProgress{Phase: "packages", Label: "正在安装 mise"}
-	case "Installing Claude Code...":
-		return &SetupProgress{Phase: "tools", Label: "正在安装 Claude Code"}
+	case "Installing Antigravity CLI...":
+		return &SetupProgress{Phase: "tools", Label: "正在安装 Antigravity CLI"}
 	case "Installing code-server...":
 		return &SetupProgress{Phase: "tools", Label: "正在安装网页编辑器 code-server"}
 	}

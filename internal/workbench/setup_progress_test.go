@@ -59,7 +59,7 @@ func TestSetupProgressFromChildOutput(t *testing.T) {
 	_, err := m.submit(&op, "start", 0, nil, nil, func() error {
 		e := m.execution()
 		e.setSetupProgress(&SetupProgress{Phase: "image"})
-		for _, part := range []string{"CAGE_IMAGE_BYTES 25", " 100\n", "CAGE_IMAGE_BYTES 0 -1\n", "CAGE_IMAGE_BYTES 123 5\n", "CAGE_IMAGE_READY\n", "Installing Claude Code...\n"} {
+		for _, part := range []string{"CAGE_IMAGE_BYTES 25", " 100\n", "CAGE_IMAGE_BYTES 0 -1\n", "CAGE_IMAGE_BYTES 123 5\n", "CAGE_IMAGE_READY\n", "Installing Antigravity CLI...\n"} {
 			_, _ = e.Write([]byte(part))
 			points = append(points, m.snapshot().SetupProgress)
 		}

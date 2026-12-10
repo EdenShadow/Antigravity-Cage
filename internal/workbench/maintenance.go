@@ -30,6 +30,9 @@ var maintenanceOrigins = map[string]bool{
 	"deb.debian.org": true, "security.debian.org": true,
 	"github.com": true, "objects.githubusercontent.com": true, "release-assets.githubusercontent.com": true,
 	"registry.npmjs.org": true, "downloads.claude.ai": true, "deb.nodesource.com": true,
+	// The Antigravity CLI tarball is published on Google Storage; the Desktop
+	// review grants the same origin explicitly.
+	"storage.googleapis.com": true,
 }
 
 type maintenanceProxy struct {
